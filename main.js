@@ -56,13 +56,13 @@ async function prepareLocalChessBoard() {
   btnBackMenu.classList.remove('hidden');
   document.body.classList.remove('online-chess');
 
-  // Hide online-only UI (player names, move record, spectator list, chat).
+  // Hide online-only UI (player names, spectator list, chat).
+  // The move record panel is now shown in ALL modes (local + online)
+  // so players can review and copy their moves in every mode.
   const nameBar = document.getElementById('player-name-bar');
-  const recPanel = document.getElementById('move-record-panel');
   const specBanner = document.getElementById('spectator-banner');
   const sideColumn = document.getElementById('online-side-column');
   if (nameBar) nameBar.classList.add('hidden');
-  if (recPanel) recPanel.classList.add('hidden');
   if (specBanner) specBanner.classList.add('hidden');
   if (sideColumn) sideColumn.classList.add('hidden');
 

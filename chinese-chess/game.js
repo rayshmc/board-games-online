@@ -52,6 +52,13 @@ class GameController {
 
     this.attachLocalActionHandlers();
 
+    // Copy move record button (available in all modes)
+    const btnCopy = document.getElementById('btn-copy-moves');
+    if (btnCopy) {
+      this._onCopyClick = () => this.copyMoves();
+      btnCopy.addEventListener('click', this._onCopyClick);
+    }
+
     this.renderer.resize();
     this.render();
   }
@@ -98,9 +105,14 @@ class GameController {
       if (btnFlipToggle && this._onFlipToggleClick) {
         btnFlipToggle.removeEventListener('click', this._onFlipToggleClick);
       }
+      const btnCopy = document.getElementById('btn-copy-moves');
+      if (btnCopy && this._onCopyClick) {
+        btnCopy.removeEventListener('click', this._onCopyClick);
+      }
       this._onRestartClick = null;
       this._onUndoClick = null;
       this._onFlipToggleClick = null;
+      this._onCopyClick = null;
       this.clearOverlay();
       if (this.renderer && typeof this.renderer.destroy === 'function') {
         this.renderer.destroy();
@@ -485,6 +497,42 @@ class GameController {
     }
     list.innerHTML = html;
     list.scrollTop = list.scrollHeight;
+  }
+
+  // Copy the full move list (traditional notation) to the clipboard.
+  copyMoves() {
+    if (!this.moves || this.moves.length === 0) {
+      showToast('目前沒有棋譜可複製。');
+      return;
+    }
+    const text = this.moves.join(' ');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('棋譜已複製到剪貼簿。');
+      }).catch(() => {
+        this._copyFallback(text);
+      });
+    } else {
+      this._copyFallback(text);
+    }
+  }
+
+  // Fallback for browsers without Clipboard API support.
+  _copyFallback(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'absolute';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      document.execCommand('copy');
+      showToast('棋譜已複製到剪貼簿。');
+    } catch (err) {
+      showToast('複製失敗，請手動選取棋譜文字。');
+    }
+    document.body.removeChild(textarea);
   }
 
   // Show the online player names bar and mark which side is "you".
