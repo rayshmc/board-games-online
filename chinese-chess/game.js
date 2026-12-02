@@ -4,6 +4,7 @@ import { BoardRenderer } from './board.js';
 import { sounds } from './audio.js';
 import { moveToNotation } from './notation.js';
 import { ChatPanel, SpectatorList } from './chat.js';
+import { getAIMove } from './ai.js';
 
 class GameController {
   constructor() {
@@ -24,6 +25,16 @@ class GameController {
     this.overlayStartTimeout = null;
     this.overlayInterval = null;
 
+    // Auto-flip board based on current turn (default: enabled for local play)
+    this.autoFlipEnabled = true;
+
+    // Local PvE (human vs AI) state. Both null => local two-player hotseat.
+    this.aiColor = null;      // colour the AI plays ('r' | 'b')
+    this.humanColor = null;   // colour the human plays
+    this.aiDifficulty = 'medium';
+    this._aiTimer = null;     // pending "AI is thinking" timeout id
+    this._aiThinking = false;
+
     this.init();
   }
 
@@ -32,6 +43,7 @@ class GameController {
     // The canvas / buttons are shared by every controller instance, so a
     // controller that is replaced must never keep listening (otherwise a click
     // would be handled twice — once per stale controller).
+    
     this._onResize = () => this.render();
     this._onCanvasClick = (e) => this.handleClick(e);
 
@@ -45,43 +57,58 @@ class GameController {
   }
 
   // Local (hotseat) controls. Online mode overrides these via initOnlineActions().
-  attachLocalActionHandlers() {
-    const btnRestart = document.getElementById('btn-restart');
-        const btnUndo = document.getElementById('btn-undo');
-    if (btnRestart) {
-      this._onRestartClick = () => this.restart();
-      btnRestart.addEventListener('click', this._onRestartClick);
+    attachLocalActionHandlers() {
+      const btnRestart = document.getElementById('btn-restart');
+      const btnUndo = document.getElementById('btn-undo');
+      const btnFlipToggle = document.getElementById('btn-flip-toggle');
+      if (btnRestart) {
+        this._onRestartClick = () => this.restart();
+        btnRestart.addEventListener('click', this._onRestartClick);
+      }
+      if (btnUndo) {
+        this._onUndoClick = () => this.undo();
+        btnUndo.addEventListener('click', this._onUndoClick);
+      }
+      if (btnFlipToggle) {
+        this._onFlipToggleClick = () => this.toggleAutoFlip();
+        btnFlipToggle.addEventListener('click', this._onFlipToggleClick);
+        // Initialize button text
+        btnFlipToggle.textContent = this.autoFlipEnabled ? '翻轉棋盤: 開' : '翻轉棋盤: 關';
+        btnFlipToggle.classList.toggle('active', this.autoFlipEnabled);
+      }
     }
-    if (btnUndo) {
-      this._onUndoClick = () => this.undo();
-      btnUndo.addEventListener('click', this._onUndoClick);
-    }
-  }
 
   // Detach every listener this controller installed. Called before the
-  // controller is discarded (switching between local and online play).
-  teardown() {
-    if (this._onResize) window.removeEventListener('resize', this._onResize);
-    if (this.canvas && this._onCanvasClick) {
-      this.canvas.removeEventListener('click', this._onCanvasClick);
+    // controller is discarded (switching between local and online play).
+    teardown() {
+      this.cancelPendingAI();
+      if (this._onResize) window.removeEventListener('resize', this._onResize);
+      if (this.canvas && this._onCanvasClick) {
+        this.canvas.removeEventListener('click', this._onCanvasClick);
+      }
+      const btnRestart = document.getElementById('btn-restart');
+      const btnUndo = document.getElementById('btn-undo');
+      const btnFlipToggle = document.getElementById('btn-flip-toggle');
+      if (btnRestart && this._onRestartClick) {
+        btnRestart.removeEventListener('click', this._onRestartClick);
+      }
+      if (btnUndo && this._onUndoClick) {
+        btnUndo.removeEventListener('click', this._onUndoClick);
+      }
+      if (btnFlipToggle && this._onFlipToggleClick) {
+        btnFlipToggle.removeEventListener('click', this._onFlipToggleClick);
+      }
+      this._onRestartClick = null;
+      this._onUndoClick = null;
+      this._onFlipToggleClick = null;
+      this.clearOverlay();
+      if (this.renderer && typeof this.renderer.destroy === 'function') {
+        this.renderer.destroy();
+      }
     }
-    const btnRestart = document.getElementById('btn-restart');
-    const btnUndo = document.getElementById('btn-undo');
-    if (btnRestart && this._onRestartClick) {
-      btnRestart.removeEventListener('click', this._onRestartClick);
-    }
-    if (btnUndo && this._onUndoClick) {
-      btnUndo.removeEventListener('click', this._onUndoClick);
-    }
-    this._onRestartClick = null;
-    this._onUndoClick = null;
-    this.clearOverlay();
-    if (this.renderer && typeof this.renderer.destroy === 'function') {
-      this.renderer.destroy();
-    }
-  }
 
     restart() {
+    this.cancelPendingAI();
     this.board = getInitialBoard();
     this.turn = RED;
     this.selected = null;
@@ -93,17 +120,29 @@ class GameController {
     this.updateStatus();
     this.render();
     this.renderMoveRecord();
+    // PvE: if the AI happens to own the first move, it starts again.
+    this.scheduleAIMoveIfNeeded();
   }
 
   undo() {
     if (this.history.length === 0) return;
-    const lastState = this.history.pop();
-    this.board = lastState.board;
-    this.turn = lastState.turn;
-    this.lastMove = lastState.lastMove;
+    this.cancelPendingAI();
+
+    // PvE: one "undo" must take back the AI reply AND the player's own move,
+    // otherwise the AI would instantly replay into the same position.
+    const targetTurn = this.isPvE() ? this.humanColor : null;
+
+    do {
+      const lastState = this.history.pop();
+      if (!lastState) break;
+      this.board = lastState.board;
+      this.turn = lastState.turn;
+      this.lastMove = lastState.lastMove;
+      if (this.moves.length > 0) this.moves.pop();
+    } while (targetTurn && this.turn !== targetTurn && this.history.length > 0);
+
     this.selected = null;
     this.isGameOver = false;
-    if (this.moves.length > 0) this.moves.pop();
     this.clearOverlay();
     this.updateStatus();
     this.render();
@@ -120,72 +159,92 @@ class GameController {
   }
 
     triggerOverlay(title, subtitle = null, options = {}) {
-    // options:
-    //   startDelay (ms)  – how long the text stays fully visible before fading
-    //   fadeDuration (ms)– how long the fade-out takes
-    //   steps (int)      – number of fade steps (smoothness)
-    //   persist (bool)   – if true, never fade (e.g. final result the player
-    //                      should read at their own pace)
-    this.clearOverlay();
-    this.overlayText = { title, subtitle };
-    this.overlayAlpha = 1.0;
+        // options:
+        //   startDelay (ms)  – how long the text stays fully visible before fading
+        //   fadeDuration (ms)– how long the fade-out takes
+        //   steps (int)      – number of fade steps (smoothness)
+        //   persist (bool)   – if true, never fade (e.g. final result the player
+        //                      should read at their own pace)
+        this.clearOverlay();
+        this.overlayText = { title, subtitle };
+        this.overlayAlpha = 1.0;
 
-    const startDelay = options.startDelay != null ? options.startDelay : 1600;
-    const fadeDuration = options.fadeDuration != null ? options.fadeDuration : 900;
-    const steps = options.steps != null ? options.steps : 30;
-    const persist = !!options.persist;
+        const startDelay = options.startDelay != null ? options.startDelay : 1600;
+        const fadeDuration = options.fadeDuration != null ? options.fadeDuration : 900;
+        const steps = options.steps != null ? options.steps : 30;
+        const persist = !!options.persist;
 
-    // Draw the fully-opaque overlay immediately (not after a delay).
-    this.render();
+        // Draw the fully-opaque overlay immediately (not after a delay).
+        this.render();
 
-    if (persist) {
-      // Keep it on screen; a later clearOverlay()/restart will remove it.
-      return;
-    }
+        if (persist) {
+          // Keep it on screen; a later clearOverlay()/restart will remove it.
+          return;
+        }
 
-    const stepMs = Math.max(16, Math.round(fadeDuration / steps));
-    const decrement = 1 / steps;
+        const stepMs = Math.max(16, Math.round(fadeDuration / steps));
+        const decrement = 1 / steps;
 
-    this.overlayStartTimeout = setTimeout(() => {
-      this.overlayInterval = setInterval(() => {
-        this.overlayAlpha -= decrement;
-        if (this.overlayAlpha <= 0) {
-          this.overlayAlpha = 0;
-          this.overlayText = null;
-          clearInterval(this.overlayInterval);
-          this.overlayInterval = null;
+        this.overlayStartTimeout = setTimeout(() => {
+          this.overlayInterval = setInterval(() => {
+            this.overlayAlpha -= decrement;
+            if (this.overlayAlpha <= 0) {
+              this.overlayAlpha = 0;
+              this.overlayText = null;
+              clearInterval(this.overlayInterval);
+              this.overlayInterval = null;
+            }
+            this.render();
+          }, stepMs);
+        }, startDelay);
+      }
+
+      // Toggle auto-flip board based on current turn
+      toggleAutoFlip() {
+        this.autoFlipEnabled = !this.autoFlipEnabled;
+        const btnFlipToggle = document.getElementById('btn-flip-toggle');
+        if (btnFlipToggle) {
+          btnFlipToggle.textContent = this.autoFlipEnabled ? '翻轉棋盤: 開' : '翻轉棋盤: 關';
+          btnFlipToggle.classList.toggle('active', this.autoFlipEnabled);
         }
         this.render();
-      }, stepMs);
-    }, startDelay);
-  }
+      }
 // #endregion
 
 // #region CELL 2: 點擊互動與走子邏輯
   handleClick(e) {
     if (this.isGameOver) return;
 
+    // PvE: never accept input while the AI is thinking or on its turn, and
+    // only ever let the human pick up their own pieces.
+    const pve = this.isPvE();
+    if (pve && (this._aiThinking || this.turn === this.aiColor)) return;
+
     const rect = this.canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
     // 根據當前執子方判定是否翻轉棋盤來計算點擊格子
-    const isFlipped = (this.turn === BLACK);
+    const isFlipped = this.autoFlipEnabled && (this.turn === BLACK);
     const cell = this.renderer.getCellFromPoint(x, y, isFlipped);
     if (!cell) return;
 
     const { row, col } = cell;
     const piece = this.board[row][col];
+    // Hotseat: the side to move may move everything. PvE: the human only.
+    const activeColor = pve ? this.humanColor : this.turn;
 
     if (this.selected) {
       if (this.selected.row === row && this.selected.col === col) {
         this.selected = null;
-      } else if (piece && piece.startsWith(this.turn)) {
+      } else if (piece && piece.startsWith(activeColor)) {
         this.selected = { row, col };
       } else if (isValidMoveStrict(this.board, this.selected.row, this.selected.col, row, col, this.turn)) {
+        // makeMove() re-renders and queues the AI reply itself.
         this.makeMove(this.selected, { row, col });
+        return;
       }
-    } else if (piece && piece.startsWith(this.turn)) {
+    } else if (piece && piece.startsWith(activeColor)) {
       this.selected = { row, col };
     }
 
@@ -223,6 +282,101 @@ class GameController {
     this.checkGameState();
     this.render();
     this.renderMoveRecord();
+
+    // Local PvE: hand the turn over to the AI whenever it is the AI's move.
+    this.scheduleAIMoveIfNeeded();
+  }
+
+  // -----------------------------------------------------------------------
+  // Local PvE (human vs AI) support
+  // -----------------------------------------------------------------------
+  isPvE() {
+    return !!(this.aiColor && this.humanColor);
+  }
+
+  // Configure this controller as a local human-vs-AI game (called by main.js).
+  configureAI({ aiColor = BLACK, humanColor = RED, difficulty = 'medium' } = {}) {
+    this.cancelPendingAI();
+    this.aiColor = aiColor === RED ? RED : BLACK;
+    this.humanColor = this.aiColor === RED ? BLACK : RED;
+    this.aiDifficulty = difficulty || 'medium';
+
+    // The human always keeps their own side at the bottom of the screen, so
+    // the hotseat auto-flip (which rotates after every move) must be off.
+    this.autoFlipEnabled = false;
+    this.selected = null;
+
+    this.updateStatus();
+    this.render();
+    // If the AI owns the first move, it starts thinking right away.
+    this.scheduleAIMoveIfNeeded();
+  }
+
+  // Configure this controller for local two-player hotseat play.
+  configureHotseat() {
+    this.cancelPendingAI();
+    this.aiColor = null;
+    this.humanColor = null;
+    this.autoFlipEnabled = true;
+    const flipBtn = document.getElementById('btn-flip-toggle');
+    if (flipBtn) {
+      flipBtn.textContent = '翻轉棋盤: 開';
+      flipBtn.classList.add('active');
+    }
+    this.updateStatus();
+    this.render();
+  }
+
+  // Drop a queued AI reply (leaving the board, restart, undo, teardown, ...).
+  cancelPendingAI() {
+    if (this._aiTimer) {
+      clearTimeout(this._aiTimer);
+      this._aiTimer = null;
+    }
+    this._aiThinking = false;
+  }
+
+  // Queue the AI's reply when it is the AI's turn. The pending-timer guard is
+  // what makes this safe to call from render()/status updates: otherwise the
+  // overlay fade (which re-renders every few ms) would stack dozens of AI
+  // moves on top of each other.
+  scheduleAIMoveIfNeeded() {
+    if (!this.isPvE() || this.isGameOver) return;
+    if (this.turn !== this.aiColor) return;
+    if (this._aiTimer) return;
+
+    this._aiThinking = true;
+    this.updateStatus();
+
+    const thinkDelay = this.aiDifficulty === 'easy' ? 240 : 360;
+    this._aiTimer = setTimeout(() => {
+      this._aiTimer = null;
+      this.aiMove();
+    }, thinkDelay);
+  }
+
+  // Compute and play one AI move. The search is time-boxed inside ai.js; the
+  // setTimeout above lets the "AI 思考中…" status paint before the search
+  // blocks the thread.
+  aiMove() {
+    this._aiThinking = false;
+    if (!this.isPvE() || this.isGameOver) return;
+    if (this.turn !== this.aiColor) return;
+
+    let move = null;
+    try {
+      move = getAIMove(this.board, this.turn, this.aiDifficulty);
+    } catch (err) {
+      console.error('AI 走子計算失敗：', err);
+    }
+
+    if (!move || !move.from || !move.to) {
+      // No legal reply — checkGameState() has already ended the game.
+      this.updateStatus();
+      return;
+    }
+
+    this.makeMove(move.from, move.to);
   }
 // #endregion
 
@@ -253,7 +407,21 @@ class GameController {
 
   // Default (local / hotseat) terminal handling: just show the result overlay.
   // Online mode overrides this to also write the result to Firebase.
-  onTerminal({ winner, reason, checking }) {
+  onTerminal({ winnerColor, winner, reason, checking }) {
+    const title = reason === 'stalemate' ? '困斃！' : '絕殺！';
+
+    if (this.isPvE()) {
+      const humanWon = winnerColor === this.humanColor;
+      this.updateStatus(humanWon ? '你贏了！' : 'AI 獲勝！', 'winner');
+      this.triggerOverlay(
+        title,
+        humanWon ? '恭喜，你擊敗了 AI' : 'AI 獲勝，再接再厲',
+        { persist: true }
+      );
+      sounds.playWin();
+      return;
+    }
+
     if (reason === 'stalemate') {
       this.updateStatus(`困斃！${winner}獲勝！`, 'winner');
       this.triggerOverlay('困斃！', `${winner}勝出`, { persist: true });
@@ -271,6 +439,13 @@ class GameController {
     if (customMsg) {
       this.turnIndicator.textContent = customMsg;
       this.turnIndicator.className = type === 'check' ? 'turn check' : 'turn winner';
+      return;
+    }
+
+    if (this.isPvE()) {
+      const aiTurn = this._aiThinking || this.turn === this.aiColor;
+      this.turnIndicator.className = this.turn === RED ? 'turn red' : 'turn black';
+      this.turnIndicator.textContent = aiTurn ? 'AI 思考中…' : '輪到你了';
       return;
     }
 
@@ -345,24 +520,24 @@ class GameController {
   }
 
   render() {
-    this.renderer.resize();
-    const inCheck = isInCheck(this.board, this.turn);
-    const kingPos = inCheck ? this.getKingPos(this.turn) : null;
+      this.renderer.resize();
+      const inCheck = isInCheck(this.board, this.turn);
+      const kingPos = inCheck ? this.getKingPos(this.turn) : null;
     
-    // 當輪到黑方時自動將棋盤旋轉翻轉180度
-    const isFlipped = (this.turn === BLACK);
+      // 當輪到黑方時自動將棋盤旋轉翻轉180度 (若啟用自動翻轉)
+      const isFlipped = this.autoFlipEnabled && (this.turn === BLACK);
 
-    this.renderer.draw(
-      this.board, 
-      this.selected, 
-      this.lastMove, 
-      kingPos, 
-      this.overlayText, 
-      this.overlayAlpha,
-      this.isGameOver,
-      isFlipped
-    );
-  }
+      this.renderer.draw(
+        this.board, 
+        this.selected, 
+        this.lastMove, 
+        kingPos, 
+        this.overlayText, 
+        this.overlayAlpha,
+        this.isGameOver,
+        isFlipped
+      );
+    }
 }
 
 export function initChessGame() {

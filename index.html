@@ -54,11 +54,11 @@
           <button class="btn-primary">進入大廳</button>
         </div>
 
-        <div class="mode-card disabled" data-mode="local-pve">
-          <h3>人機對戰</h3>
-          <p>挑戰人工智慧高段位棋力（匠心研發中）</p>
-          <button class="btn-disabled" disabled>開發中</button>
-        </div>
+        <div class="mode-card" data-mode="local-pve">
+                  <h3>人機對戰</h3>
+                  <p>挑戰AI對手，難度可調</p>
+                  <button class="btn-primary">開始對戰</button>
+                </div>
       </div>
     </section>
 
@@ -198,12 +198,13 @@
           </div>
         </div>
 
-                                <footer class="controls">
-          <button id="btn-restart" class="btn">請求重開</button>
-          <button id="btn-undo" class="btn">請求悔棋</button>
-          <button id="btn-surrender" class="btn btn-danger hidden">認輸投降</button>
-          <button id="btn-draw" class="btn btn-warn hidden">請求和棋</button>
-        </footer>
+         <footer class="controls">
+            <button id="btn-restart" class="btn">請求重開</button>
+            <button id="btn-undo" class="btn">請求悔棋</button>
+            <button id="btn-surrender" class="btn btn-danger hidden">認輸投降</button>
+            <button id="btn-draw" class="btn btn-warn hidden">請求和棋</button>
+            <button id="btn-flip-toggle" class="btn" title="切換棋盤自動翻轉">翻轉棋盤: 開</button>
+          </footer>
       </div>
     </section>
 
@@ -219,6 +220,28 @@
           <button id="btn-request-accept" class="btn-primary" style="flex: 1;">同意</button>
           <button id="btn-request-decline" class="btn-secondary" style="flex: 1;">拒絕</button>
         </div>
+      </div>
+    </div>
+    <!-- 人機對戰難度選擇彈窗 -->
+    <div id="ai-difficulty-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>人機對戰</h3>
+        <p>請選擇 AI 難度（你執紅先手）</p>
+        <div class="difficulty-grid">
+          <button class="difficulty-btn" data-difficulty="easy">
+            <strong>簡單</strong>
+            <span>隨機應戰，適合初學者</span>
+          </button>
+          <button class="difficulty-btn" data-difficulty="medium">
+            <strong>普通</strong>
+            <span>會計算數步，攻守兼備</span>
+          </button>
+          <button class="difficulty-btn" data-difficulty="hard">
+            <strong>困難</strong>
+            <span>搜尋更深，思考較久</span>
+          </button>
+        </div>
+        <button id="btn-ai-cancel" class="btn-secondary">取消</button>
       </div>
     </div>
   </div>

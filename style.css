@@ -156,10 +156,8 @@ body {
   width: 100%;
   /* Board-only mode (local hotseat) has no side move-record panel, so the board
      can use most of the available height. 220px accounts for the header, status
-     bar, player names, controls, and padding/gaps around the board - this was
-     too conservative and made boards tiny on modern phones. */
-  max-width: 640px;
-  max-width: max(440px, min(860px, calc((100vh - 220px) * 0.95)));
+     bar, player names, controls, and padding/gaps around the board. */
+  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95)));
   padding: 16px;
 }
 
@@ -167,7 +165,7 @@ body {
    don't push the board past the bottom of the screen. */
 @supports (height: 100dvh) {
   .game-wrapper {
-    max-width: max(440px, min(860px, calc((100dvh - 220px) * 0.95)));
+    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95)));
   }
 }
 
@@ -175,11 +173,11 @@ body {
    move record and the spectator list + chat column), so give it extra width to
    let the board scale up without squeezing them. */
 body.online-chess .game-wrapper {
-  max-width: max(440px, min(1500px, calc((100vh - 220px) * 0.95 + 520px)));
+  max-width: max(500px, min(1800px, calc((100vh - 220px) * 0.95 + 600px)));
 }
 @supports (height: 100dvh) {
   body.online-chess .game-wrapper {
-    max-width: max(440px, min(1500px, calc((100dvh - 220px) * 0.95 + 520px)));
+    max-width: max(500px, min(1800px, calc((100dvh - 220px) * 0.95 + 600px)));
   }
 }
 
@@ -287,7 +285,7 @@ canvas {
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity : 0.5;
   cursor: not-allowed;
 }
 
@@ -312,6 +310,16 @@ body.online-chess #btn-surrender {
 body.online-chess #btn-surrender:hover:not(:disabled),
 body.online-chess #btn-surrender:active:not(:disabled) {
   background-color: #6b0000;
+}
+
+/* Flip toggle button */
+#btn-flip-toggle.active {
+  background-color: #2e7d32;
+  border: 1px solid #1b5e20;
+}
+#btn-flip-toggle.active:hover:not(:disabled),
+#btn-flip-toggle.active:active:not(:disabled) {
+  background-color: #1b5e20;
 }
 
 
@@ -635,6 +643,50 @@ body.online-chess #btn-surrender:active:not(:disabled) {
   gap: 12px;
 }
 
+/* 人機對戰難度選擇彈窗 (local PvE) */
+#ai-difficulty-modal .modal-content {
+  max-width: 460px;
+}
+
+.difficulty-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.difficulty-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 2px solid #4a6348;
+  border-radius: 10px;
+  background: #2b3a2a;
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.difficulty-btn:hover,
+.difficulty-btn:focus-visible {
+  background: #37503a;
+  border-color: #ffd700;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.difficulty-btn strong {
+  font-size: 1.15rem;
+  color: #ffd700;
+}
+
+.difficulty-btn span {
+  font-size: 0.9rem;
+  color: #cfe3cf;
+}
+
 .error-msg {
   color: #ff5252;
   font-size: 0.9rem;
@@ -829,12 +881,13 @@ body.online-chess #btn-surrender:active:not(:disabled) {
 
 /* Live board: right-hand column holding the spectator list + chat. */
 .online-side-column {
-  flex: 0 0 250px;
+  flex: 0 0 280px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
   max-height: 62vh;
+  order: 3;
 }
 
 .online-side-column.hidden {
@@ -894,6 +947,12 @@ body.online-chess #btn-surrender:active:not(:disabled) {
     max-height: 26vh;
   }
 }
+
+/* Local mode (no side panels): let the board be centered by the flex container */
+body:not(.online-chess) .board-and-record {
+  justify-content: center;
+}
+
 /* #endregion */
 
 /* #region CELL 9: 小螢幕 (手機) 相容性調整 */
@@ -993,14 +1052,15 @@ body.online-chess #btn-surrender:active:not(:disabled) {
 }
 .board-and-record .board-container {
   flex: 1 1 auto;
-  width: auto;
+  width: 100%;
   min-width: 0;
+  max-width: 100%;
+  order: 2;
 }
 
-/* Move-record side panel. Width scales with the board via a min/clamp so it
-   stays readable on desktops without eating the board on smaller screens. */
+/* Move-record side panel (LEFT) */
 .move-record-panel {
-  flex: 0 0 170px;
+  flex: 0 0 200px;
   max-height: 62vh;
   display: flex;
   flex-direction: column;
@@ -1008,8 +1068,19 @@ body.online-chess #btn-surrender:active:not(:disabled) {
   border: 1px solid #5c4033;
   border-radius: 8px;
   overflow: hidden;
+  order: 1;
 }
-.move-record-panel.hidden { display: none; }
+
+/* Live board: right-hand column holding the spectator list + chat. */
+.online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
+}
 .move-record-title {
   padding: 10px;
   font-weight: bold;
@@ -1042,6 +1113,7 @@ body.online-chess #btn-surrender:active:not(:disabled) {
   .move-record-panel { flex: 0 0 220px; max-height: 70vh; }
   .move-record-title { font-size: 1.15rem; }
   .move-record-list { font-size: 1.15rem; }
+  .online-side-column { order: 3; }
 }
 
 /* Narrow screens: stack the record panel UNDER the board full-width. */
