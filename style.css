@@ -1108,6 +1108,26 @@ body:not(.online-chess) .board-and-record {
 .move-record-list .mv-red { color: #ff8a80; }
 .move-record-list .mv-black { color: #80cbc4; }
 
+/* Copy button inside the move record panel header. */
+.btn-copy-moves {
+  margin-left: 12px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  background-color: #4a6348;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+  vertical-align: middle;
+}
+.btn-copy-moves:hover {
+  background-color: #3b5039;
+}
+.btn-copy-moves:active {
+  background-color: #2e4a2e;
+}
+
 /* Tablets / desktops: widen the record panel alongside the larger board. */
 @media (min-width: 1100px) {
   .move-record-panel { flex: 0 0 220px; max-height: 70vh; }
