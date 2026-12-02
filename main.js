@@ -46,41 +46,41 @@ function showRoomView() {
 }
 // #endregion
 
-// #region CELL 2: 啟動象棋本機雙人與線上大廳初始化
-async function launchChineseChessLocalPvP() {
+// #region CELL 2: 啟動象棋本機雙人、人機對戰與線上大廳初始化
+// Shared preparation for every LOCAL board (hotseat + human-vs-AI):
+// switch to the board view, hide online-only widgets, drop stale handlers and
+// dispose whatever controller is currently attached to the shared canvas.
+async function prepareLocalChessBoard() {
   hideAllViews();
   chessSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
-
-  // Local hotseat is not an online board: drop the online-only layout class.
   document.body.classList.remove('online-chess');
 
-        // Hide online-only UI (player names + move record) when playing locally.
-    const nameBar = document.getElementById('player-name-bar');
-    const recPanel = document.getElementById('move-record-panel');
-    const specBanner = document.getElementById('spectator-banner');
-    const sideColumn = document.getElementById('online-side-column');
-    if (nameBar) nameBar.classList.add('hidden');
-    if (recPanel) recPanel.classList.add('hidden');
-    if (specBanner) specBanner.classList.add('hidden');
-    // Spectator list + chat room only exist for online matches.
-    if (sideColumn) sideColumn.classList.add('hidden');
+  // Hide online-only UI (player names, move record, spectator list, chat).
+  const nameBar = document.getElementById('player-name-bar');
+  const recPanel = document.getElementById('move-record-panel');
+  const specBanner = document.getElementById('spectator-banner');
+  const sideColumn = document.getElementById('online-side-column');
+  if (nameBar) nameBar.classList.add('hidden');
+  if (recPanel) recPanel.classList.add('hidden');
+  if (specBanner) specBanner.classList.add('hidden');
+  if (sideColumn) sideColumn.classList.add('hidden');
 
-    // 認輸 / 和棋 only exist for online games.
-    ['btn-surrender', 'btn-draw'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('hidden');
-    });
+  // Clear any leftover online button handlers / disabled state so local play
+  // isn't blocked or double-triggered after an online session.
+  ['btn-restart', 'btn-undo', 'btn-surrender', 'btn-draw', 'btn-flip-toggle'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.onclick = null; el.disabled = false; }
+  });
 
-    // Clear any leftover online button handlers / disabled state so local play
-    // isn't blocked or double-triggered after an online session.
-    ['btn-restart', 'btn-undo', 'btn-surrender', 'btn-draw'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) { el.onclick = null; el.disabled = false; }
-    });
+  // 認輸 / 和棋 are online-only.
+  ['btn-surrender', 'btn-draw'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
 
-  // If the previous game was an ONLINE controller, tear it down and start a
-  // fresh local controller (the online one locks input to a single colour).
+  // If the previous game was an ONLINE controller, tear it down first (it
+  // locks input to a single colour and keeps Firebase listeners alive).
   if (activeChessGame && activeChessGame.roomId) {
     if (typeof window.__teardownOnlineChess === 'function') {
       try { window.__teardownOnlineChess(); } catch (e) { /* ignore */ }
@@ -89,21 +89,45 @@ async function launchChineseChessLocalPvP() {
     activeChessGame = null;
   }
 
-  // Dispose any previous LOCAL controller first: online mode clone-replaces the
-  // action buttons, so a stale controller would keep a dead listener (and its
-  // canvas click handler would fight the new one).
+  // Dispose the previous LOCAL controller too: it listens on the same canvas,
+  // so leaving it alive would make every click move a piece twice.
   if (localChessGame) {
     try { localChessGame.teardown(); } catch (e) { /* ignore */ }
     localChessGame = null;
-    activeChessGame = null;
   }
+  activeChessGame = null;
+}
+
+async function launchChineseChessLocalPvP() {
+  await prepareLocalChessBoard();
+
+  // Hotseat uses the auto-flip toggle; online / PvE hide it.
+  const flipBtn = document.getElementById('btn-flip-toggle');
+  if (flipBtn) flipBtn.classList.remove('hidden');
+
+  const { initChessGame } = await import('./chinese-chess/game.js');
+  localChessGame = initChessGame();
+  localChessGame.configureHotseat();
+  activeChessGame = localChessGame;
+}
+
+async function launchChineseChessLocalPvE(difficulty = 'medium') {
+  await prepareLocalChessBoard();
+
+  // In PvE the human always keeps their own side at the bottom of the board,
+  // so the turn-based auto flip is meaningless here.
+  const flipBtn = document.getElementById('btn-flip-toggle');
+  if (flipBtn) flipBtn.classList.add('hidden');
 
   const { initChessGame } = await import('./chinese-chess/game.js');
   localChessGame = initChessGame();
   activeChessGame = localChessGame;
-}
-// #endregion
 
+  // Human = red (moves first), AI = black.
+  localChessGame.configureAI({ aiColor: 'b', humanColor: 'r', difficulty });
+}
+
+// #endregion
 // #region CELL 3: 事件綁定與路由監聽
 document.querySelectorAll('.game-card').forEach(card => {
   card.addEventListener('click', () => {
@@ -121,6 +145,8 @@ document.querySelectorAll('.mode-card').forEach(card => {
     } else if (modeType === 'online-pvp') {
       showOnlineLobby();
       import('./chinese-chess/online.js').then(module => module.initOnlineLobby());
+    } else if (modeType === 'local-pve') {
+      showAiDifficultyModal();
     }
   });
 });
@@ -147,7 +173,10 @@ btnBackMenu.addEventListener('click', () => {
       if (typeof hook === 'function') hook();
       showOnlineLobby();
     } else {
-      // Local hotseat keeps the original behaviour.
+      // Local board (hotseat or PvE): stop a queued AI reply before leaving.
+      if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
+        activeChessGame.cancelPendingAI();
+      }
       showChessModeMenu();
     }
   } else {
@@ -156,12 +185,49 @@ btnBackMenu.addEventListener('click', () => {
 });
 
 document.getElementById('btn-home').addEventListener('click', () => {
+  if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
+    activeChessGame.cancelPendingAI();
+  }
   if (roomSection && !roomSection.classList.contains('hidden')) {
     const hook = window.__leaveOnlineRoom;
     if (typeof hook === 'function') hook();
   }
   showMainLobby();
 });
+
+// ---- 人機對戰：難度選擇彈窗 ---------------------------------------------
+const aiDifficultyModal = document.getElementById('ai-difficulty-modal');
+
+function showAiDifficultyModal() {
+  if (!aiDifficultyModal) {
+    // Fallback: no modal markup -> start with the default difficulty.
+    launchChineseChessLocalPvE('medium');
+    return;
+  }
+  aiDifficultyModal.classList.remove('hidden');
+}
+
+function hideAiDifficultyModal() {
+  if (aiDifficultyModal) aiDifficultyModal.classList.add('hidden');
+}
+
+if (aiDifficultyModal) {
+  // Picking a level starts the match immediately with that difficulty.
+  aiDifficultyModal.querySelectorAll('.difficulty-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const difficulty = btn.dataset.difficulty || 'medium';
+      hideAiDifficultyModal();
+      launchChineseChessLocalPvE(difficulty);
+    });
+  });
+
+  // 取消 button + clicking the dimmed backdrop both close the dialog.
+  const cancelBtn = document.getElementById('btn-ai-cancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', hideAiDifficultyModal);
+  aiDifficultyModal.addEventListener('click', (e) => {
+    if (e.target === aiDifficultyModal) hideAiDifficultyModal();
+  });
+}
 // #endregion
 
 // #region CELL 4: 對外路由 API 供線上模組使用
@@ -193,6 +259,11 @@ export async function launchOnlineChess(roomData, userId, role) {
   hideAllViews();
   chessSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
+
+  // Online mode: add online-chess body class, hide local-only UI (flip toggle)
+  document.body.classList.add('online-chess');
+  const flipToggle = document.getElementById('btn-flip-toggle');
+  if (flipToggle) flipToggle.classList.add('hidden');
 
   const { initOnlineChessGame } = await import('./chinese-chess/game.js');
   activeChessGame = initOnlineChessGame(roomData, userId, role);
