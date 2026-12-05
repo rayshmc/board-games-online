@@ -1,7 +1,8 @@
 // #region CELL 1: 五子棋遊戲控制器 - 讓我們一起玩個愉快的對戰！♟️
 import { BoardRenderer } from './board.js';
-import { getInitialBoard, makeMove, undoMove, isBoardFull, moveToNotation, BLACK, WHITE, BOARD_SIZE, checkWin, countConsecutive } from './configurable-rules.js';
+import { getInitialBoard, makeMove, undoMove, moveToNotation, BLACK, WHITE, BOARD_SIZE } from './configurable-rules.js';
 import { sounds } from './audio.js';
+import { STRINGS, formatGomokuString } from './strings.js';
 
 // 友善的小提示框 - 像朋友一樣輕聲告訴你遊戲消息 💬
 function showToast(message, durationMs = 2600) {
@@ -58,6 +59,10 @@ class GomokuGame {
     this.canvas.addEventListener('mousemove', this._onCanvasMove);
 
     this.attachLocalActionHandlers();
+
+    // Reset the shared turn indicator so a previous game's "X wins" text does
+    // not linger when a new match is started.
+    this.updateStatus();
 
     // 延後第一次渲染到下一個動畫幀，確保 DOM 已完成佈局
     requestAnimationFrame(() => {
@@ -212,10 +217,10 @@ class GomokuGame {
   }
 
   updateStatus() {
-    // 更新當前回合提示，讓玩家知道是誰的下棋了 🎲
+    // Update the current turn indicator, letting the player know whose
+    // turn it is now.
     if (this.isGameOver) return;
-    const side = this.turn === BLACK ? '黑方' : '白方';
-    this.turnIndicator.textContent = `${side}先行`;
+    this.turnIndicator.textContent = this.turn === BLACK ? STRINGS.turn.black : STRINGS.turn.white;
     this.turnIndicator.className = `turn ${this.turn === BLACK ? 'black' : 'white'}`;
   }
 
@@ -255,6 +260,7 @@ class GomokuGame {
         `${winner}獲勝`,
         { persist: true }
       );
+      this.renderMoveRecord();
       this.render();
       showToast(`${winner}五子連珠，獲勝！`);
       return;
@@ -270,6 +276,7 @@ class GomokuGame {
         '棋盤滿了',
         { persist: true }
       );
+      this.renderMoveRecord();
       this.render();
       showToast('棋盤滿了，平手！');
       return;

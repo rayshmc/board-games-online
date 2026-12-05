@@ -3,6 +3,9 @@ let activeChessGame = null;
 // Separate handle for the local (hotseat) controller so it can be torn down
 // even after `activeChessGame` has been taken over by an online controller.
 let localChessGame = null;
+// Gomoku controller handles (hoisted so every navigation path can tear them down).
+let localGomokuGame = null;
+let activeGomokuGame = null;
 
 const menuSection = document.getElementById('game-menu');
 const modeMenuSection = document.getElementById('chess-mode-menu');
@@ -10,12 +13,11 @@ const gomokuModeMenuSection = document.getElementById('gomoku-mode-menu');
 const onlineLobbySection = document.getElementById('view-online-lobby');
 const chessSection = document.getElementById('view-chinese-chess');
 const roomSection = document.getElementById('view-room-room');
-const goSection = document.getElementById('view-go');
 const gomokuSection = document.getElementById('view-gomoku');
 const btnBackMenu = document.getElementById('btn-back-menu');
 
 function hideAllViews() {
-  [menuSection, modeMenuSection, gomokuModeMenuSection, onlineLobbySection, chessSection, roomSection, goSection, gomokuSection].forEach(sec => {
+  [menuSection, modeMenuSection, gomokuModeMenuSection, onlineLobbySection, chessSection, roomSection, gomokuSection].forEach(sec => {
     if (sec) sec.classList.add('hidden');
   });
 }
@@ -137,9 +139,19 @@ async function launchChineseChessLocalPvE(difficulty = 'medium') {
 }
 
 // ---------------------------------------------------------------------------
-// 五子棋本機雙人對弈
+// Local Gomoku (hotseat) match
 // ---------------------------------------------------------------------------
+function teardownGomoku() {
+  const game = activeGomokuGame || localGomokuGame;
+  if (game && typeof game.teardown === 'function') {
+    try { game.teardown(); } catch (e) { /* ignore */ }
+  }
+  activeGomokuGame = null;
+  localGomokuGame = null;
+}
+
 async function launchGomokuLocalPvP() {
+  teardownGomoku();
   hideAllViews();
   gomokuSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
@@ -147,7 +159,6 @@ async function launchGomokuLocalPvP() {
 
   // Hide online-only UI
   const nameBar = document.getElementById('player-name-bar');
-  const recPanel = document.getElementById('move-record-panel');
   const specBanner = document.getElementById('spectator-banner');
   const sideColumn = document.getElementById('online-side-column');
   if (nameBar) nameBar.classList.add('hidden');
@@ -169,9 +180,6 @@ async function launchGomokuLocalPvP() {
   activeGomokuGame = localGomokuGame;
 }
 
-// Separate handle for the local Gomoku controller
-let localGomokuGame = null;
-let activeGomokuGame = null;
 
 // #endregion
 // #region CELL 3: 事件綁定與路由監聽
@@ -187,6 +195,7 @@ document.querySelectorAll('.game-card').forEach(card => {
 
 document.querySelectorAll('.mode-card').forEach(card => {
   card.addEventListener('click', () => {
+    if (card.classList.contains('disabled')) return;
     const modeType = card.dataset.mode;
     if (modeType === 'local-pvp') {
       launchChineseChessLocalPvP();
@@ -231,11 +240,7 @@ btnBackMenu.addEventListener('click', () => {
     }
   } else if (!gomokuSection.classList.contains('hidden')) {
     // Local Gomoku board: stop the game and return to the main lobby.
-    if (activeGomokuGame && typeof activeGomokuGame.teardown === 'function') {
-      activeGomokuGame.teardown();
-    }
-    localGomokuGame = null;
-    activeGomokuGame = null;
+    teardownGomoku();
     showMainLobby();
   } else {
     showMainLobby();
@@ -250,6 +255,7 @@ document.getElementById('btn-home').addEventListener('click', () => {
     const hook = window.__leaveOnlineRoom;
     if (typeof hook === 'function') hook();
   }
+  teardownGomoku();
   showMainLobby();
 });
 
