@@ -1,0 +1,236 @@
+/* #region CELL 4: 棋盤與對戰介面樣式 */
+.game-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95)));
+  padding: 16px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+/* Prefer dynamic viewport height where supported, so mobile browser toolbars
+   don't push the board past the bottom of the screen. */
+@supports (height: 100dvh) {
+  .game-wrapper {
+    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95)));
+  }
+}
+
+/* ONLINE mode: the wrapper hosts the board (9:10) plus TWO side panels (the
+   move record and the spectator list + chat column), so give it extra width to
+   let the board scale up without squeezing them. */
+body.online-chess .game-wrapper {
+  max-width: max(500px, min(1800px, calc((100vh - 220px) * 0.95 + 600px)));
+  box-sizing: border-box;
+}
+@supports (height: 100dvh) {
+  body.online-chess .game-wrapper {
+    max-width: max(500px, min(1800px, calc((100dvh - 220px) * 0.95 + 600px)));
+  }
+}
+
+.game-header {
+  text-align: center;
+}
+
+.status-bar {
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+
+.turn.red { color: #ff5252; }
+.turn.black { color: #4db6ac; }
+.turn.check { 
+  color: #ff9800; 
+  animation: fadeOutStatus 1.2s forwards; 
+}
+.turn.winner { color: #ffd700; font-size: 1.2rem; }
+
+@keyframes fadeOutStatus {
+  0% { opacity: 1; }
+  60% { opacity: 1; }
+  100% { opacity: 0.4; }
+}
+
+.board-container {
+  width: 100%;
+  aspect-ratio: 9 / 10;
+  background-color: #e2c08d;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 8px;
+}
+
+/* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋) and special action buttons.
+   min-height + centred layout gives comfortable tap targets on phones while the
+   type scale keeps growing on desktops. */
+.btn-danger {
+  background-color: #c62828;
+  min-height: 54px;
+  font-size: 1.05rem;
+}
+.btn-danger:hover {
+  background-color: #b71c1c;
+}
+.btn-warn {
+  background-color: #f57c00;
+  min-height: 54px;
+  font-size: 1.05rem;
+}
+.btn-warn:hover {
+  background-color: #e65100;
+}
+.request-actions {
+  display: flex;
+  gap: 12px;
+}
+.request-actions button {
+  flex: 1;
+  min-height: 50px;
+  font-size: 1.15rem;
+}
+/* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋).
+   min-height + centred layout gives comfortable tap targets on phones while the
+   type scale keeps growing on desktops. */
+.controls {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 12px 8px;
+  border: none;
+  border-radius: 8px;
+  background-color: #4a6348;
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: bold;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+
+.btn:active {
+  background-color: #3b5039;
+}
+
+.btn:disabled {
+  opacity : 0.5;
+  cursor: not-allowed;
+}
+
+/* After a local match ends, the restart button pulses with a golden glow to
+   pull the player's eye toward starting a rematch. Applied/removed by the
+   game controllers via the `restart-attention` class. */
+.btn.restart-attention {
+  background-color: #b8860b;
+  color: #fffbe6;
+  position: relative;
+  z-index: 2;
+  animation: restartAttention 1.2s ease-in-out infinite;
+}
+
+.btn.restart-attention:hover,
+.btn.restart-attention:active {
+  background-color: #9a6f08;
+}
+
+@keyframes restartAttention {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.75), 0 0 10px 2px rgba(255, 215, 0, 0.55);
+  }
+  50% {
+    transform: scale(1.07);
+    box-shadow: 0 0 0 10px rgba(255, 215, 0, 0), 0 0 22px 8px rgba(255, 215, 0, 0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.restart-attention {
+    animation: none;
+    box-shadow: 0 0 0 4px rgba(255, 215, 0, 0.8), 0 0 18px 6px rgba(255, 215, 0, 0.6);
+  }
+}
+
+/* ONLINE mode only: 請求重開 / 認輸投降 get their own colours so they read
+   differently from the neutral green request buttons (悔棋 / 和棋). Scoped to
+   body.online-chess, the class online.js adds while a live online match runs,
+   so local hotseat mode keeps the plain .btn look. The ID selectors outrank
+   .btn / .btn-danger / .btn:active, so no !important is needed. */
+body.online-chess #btn-restart {
+  background-color: #1565c0;
+  border: 1px solid #0d47a1;
+}
+body.online-chess #btn-restart:hover:not(:disabled),
+body.online-chess #btn-restart:active:not(:disabled) {
+  background-color: #0d47a1;
+}
+
+body.online-chess #btn-surrender {
+  background-color: #8e0000;
+  border: 1px solid #5c0000;
+}
+body.online-chess #btn-surrender:hover:not(:disabled),
+body.online-chess #btn-surrender:active:not(:disabled) {
+  background-color: #6b0000;
+}
+
+/* Flip toggle button */
+#btn-flip-toggle.active {
+  background-color: #2e7d32;
+  border: 1px solid #1b5e20;
+}
+#btn-flip-toggle.active:hover:not(:disabled),
+#btn-flip-toggle.active:active:not(:disabled) {
+  background-color: #1b5e20;
+}
+
+
+/* Medium screens (tablets / small laptops): grow the surrounding UI a bit so
+   labels and buttons don't look tiny next to a bigger board. */
+@media (min-width: 768px) {
+  .status-bar { font-size: 1.3rem; }
+  .btn {
+    min-height: 54px;
+    font-size: 1.12rem;
+  }
+}
+
+/* Large screens: grow the surrounding UI along with the board. */
+@media (min-width: 1100px) {
+  .game-wrapper { gap: 14px; }
+  .status-bar { font-size: 1.4rem; }
+  .turn.winner { font-size: 1.55rem; }
+  .player-name-bar { font-size: 1.15rem; }
+  .controls { gap: 16px; }
+  .btn {
+    min-height: 60px;
+    font-size: 1.2rem;
+    letter-spacing: 0.02em;
+  }
+}
+/* #endregion */

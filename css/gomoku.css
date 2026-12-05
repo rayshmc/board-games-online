@@ -1,0 +1,90 @@
+/* #region CELL 10: 五子棋 UI 佈局與回合指示器樣式 */
+/* Gomoku header sits vertically above the board container, with status bar centered. */
+#view-gomoku .gomoku-game-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: max(500px, min(1600px, calc(100vh - 235px)));
+}
+
+@supports (height: 100dvh) {
+  #view-gomoku .gomoku-game-wrapper {
+    max-width: max(500px, min(1600px, calc(100dvh - 235px)));
+  }
+}
+
+/* Gomoku uses a square board, unlike the 9:10 Chinese chess board. */
+.gomoku-board-container {
+  aspect-ratio: 1 / 1;
+}
+
+/* Keep the board itself centered. The move-record panel is taken out of flow
+   and parked just to the left of the board, so it neither shifts the board
+   off-centre nor steals width from it. */
+#view-gomoku .board-and-record {
+  position: relative;
+  justify-content: center;
+}
+
+#view-gomoku .move-record-panel {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  margin-right: 16px;
+  width: 200px;
+  max-height: 40vh;
+}
+
+/* Not enough room beside the board: stack the record panel below it instead. */
+@media (max-width: 1100px) {
+  #view-gomoku .board-and-record {
+    flex-direction: column;
+    align-items: center;
+  }
+  #view-gomoku .move-record-panel {
+    position: static;
+    order: 3;
+    width: 100%;
+    max-width: min(100%, 480px);
+    max-height: 24vh;
+    margin-right: 0;
+  }
+}
+
+/* Header above the board, centered. The status indicator is wrapped in a styled box. */
+.gomoku-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+}
+
+/* Turn indicator box with rounded corners and subtle shadow. */
+.turn-indicator-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+
+/* Color variations for black/white sides in the turn indicator box. */
+.turn-indicator-box.black {
+  background-color: #1e261c;
+  color: #e0e0e0;
+  border: 1px solid #3b4a37;
+}
+
+.turn-indicator-box.white {
+  background-color: #f0f0f0;
+  color: #1e261c;
+  border: 1px solid #d0d0d0;
+}
+/* #endregion */

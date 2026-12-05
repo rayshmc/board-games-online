@@ -1,0 +1,169 @@
+/* #region CELL 8: 線上對局玩家名稱列與棋譜記錄 */
+.player-name-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-weight: bold;
+  font-size: 1.1rem;
+}
+.player-name-bar.hidden { display: none; }
+.player-name-bar .pname {
+  padding: 4px 14px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.player-name-bar .red-side { color: #ff5252; }
+.player-name-bar .black-side { color: #4db6ac; }
+.player-name-bar .vs { color: #ffd700; }
+.player-name-bar .pname.me {
+  outline: 2px solid #ffd700;
+}
+.player-name-bar .pname.me::after {
+  content: '（你）';
+  font-size: 0.85rem;
+  color: #ffd700;
+}
+
+/* Whose turn is it? The gold outline above only marks which side is "you", so
+   the side that is ON MOVE additionally gets a "▶" marker plus a pulsing glow
+   in its own colour. An inset ring is used (not an outline) so it never fights
+   the gold "you" outline when the same side is both yours and on move. */
+.player-name-bar .pname.turn-active {
+  animation: turnPulse 1.5s ease-in-out infinite;
+}
+.player-name-bar .pname.turn-active::before {
+  content: '▶';
+  margin-right: 6px;
+  font-size: 0.9em;
+  color: #ffd700;
+}
+.player-name-bar .red-side.turn-active {
+  background: rgba(211, 47, 47, 0.45);
+  box-shadow: 0 0 14px rgba(255, 82, 82, 0.8), inset 0 0 0 2px #ff5252;
+}
+.player-name-bar .black-side.turn-active {
+  background: rgba(77, 182, 172, 0.3);
+  box-shadow: 0 0 14px rgba(77, 182, 172, 0.85), inset 0 0 0 2px #4db6ac;
+}
+
+@keyframes turnPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-name-bar .pname.turn-active { animation: none; }
+}
+
+.board-and-record {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+.board-and-record .board-container {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  order: 2;
+}
+
+/* Move-record side panel (LEFT) */
+.move-record-panel {
+  flex: 0 0 200px;
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+  overflow: hidden;
+  order: 1;
+}
+
+/* Live board: right-hand column holding the spectator list + chat. */
+.online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
+}
+.move-record-title {
+  padding: 10px;
+  font-weight: bold;
+  color: #ffd700;
+  background: rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid #5c4033;
+  text-align: center;
+  font-size: 1.05rem;
+}
+.move-record-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  font-family: "Kaiti SC", "KaiTi", monospace;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: #eee;
+}
+.move-record-list .mv-row {
+  display: grid;
+  grid-template-columns: 2.4em 1fr 1fr;
+  gap: 6px;
+  white-space: nowrap;
+}
+.move-record-list .mv-no { color: #999; }
+.move-record-list .mv-red { color: #ff8a80; }
+.move-record-list .mv-black { color: #80cbc4; }
+.move-record-list .mv-white { color: #f0f0f0; }
+
+/* Copy button inside the move record panel header. */
+.btn-copy-moves {
+  margin-left: 12px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  background-color: #4a6348;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+  vertical-align: middle;
+}
+.btn-copy-moves:hover {
+  background-color: #3b5039;
+}
+.btn-copy-moves:active {
+  background-color: #2e4a2e;
+}
+
+/* Tablets / desktops: widen the record panel alongside the larger board. */
+@media (min-width: 1100px) {
+  .move-record-panel { flex: 0 0 220px; max-height: 70vh; }
+  .move-record-title { font-size: 1.15rem; }
+  .move-record-list { font-size: 1.15rem; }
+  .online-side-column { order: 3; }
+}
+
+/* Narrow screens: stack the record panel UNDER the board full-width. */
+@media (max-width: 720px) {
+  .board-and-record { flex-direction: column; align-items: center; }
+  .move-record-panel {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 24vh;
+  }
+  .move-record-list { font-size: 1rem; }
+}
+/* #endregion */

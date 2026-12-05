@@ -94,6 +94,7 @@ class GomokuGame {
   teardown() {
     // 清理所有資源和事件監聽器，防止記憶體洩漏 🧹
     this.cancelPendingOverlay();
+    this.setRestartAttention(false);
     if (this._onResize) window.removeEventListener('resize', this._onResize);
     if (this.canvas && this._onCanvasClick) {
       this.canvas.removeEventListener('click', this._onCanvasClick);
@@ -123,6 +124,7 @@ class GomokuGame {
   restart() {
     // 重新開始一局新遊戲，重置所有狀態並清理舊動畫 ✨
     this.cancelPendingOverlay();
+    this.setRestartAttention(false);
     this.board = getInitialBoard();
     this.turn = BLACK;
     this.selected = null;
@@ -142,6 +144,7 @@ class GomokuGame {
     // 悔棋功能：退回到上一步，讓你有機會重來！💪
     if (this.history.length === 0) return;
     this.cancelPendingOverlay();
+    this.setRestartAttention(false);
     const last = this.history.pop();
     undoMove(this.board, last.row, last.col);
     this.moves.pop();
@@ -216,6 +219,12 @@ class GomokuGame {
     }, startDelay);
   }
 
+  setRestartAttention(on) {
+    // 對局結束時讓「重開」按鈕發光脈動，吸引玩家注意
+    const btn = document.getElementById('btn-gomoku-restart');
+    if (btn) btn.classList.toggle('restart-attention', !!on);
+  }
+
   updateStatus() {
     // Update the current turn indicator, letting the player know whose
     // turn it is now.
@@ -250,9 +259,11 @@ class GomokuGame {
 
     if (result.win) {
       this.isGameOver = true;
+      this.previewMove = null; // 隱藏懸停黃圈，避免蓋在獲勝提示上
       const winner = this.turn === BLACK ? '黑方' : '白方';
       this.turnIndicator.textContent = `${winner}獲勝！`;
       this.turnIndicator.className = 'turn winner';
+      this.setRestartAttention(true);
       // 播放獲勝音效，慶祝勝利時刻 🎉
       sounds.playWin();
       this.triggerOverlay(
@@ -262,14 +273,15 @@ class GomokuGame {
       );
       this.renderMoveRecord();
       this.render();
-      showToast(`${winner}五子連珠，獲勝！`);
       return;
     }
 
     if (result.draw) {
       this.isGameOver = true;
+      this.previewMove = null;
       this.turnIndicator.textContent = '平手！';
       this.turnIndicator.className = 'turn winner';
+      this.setRestartAttention(true);
       // 平手不播放勝利音效
       this.triggerOverlay(
         '平手',
@@ -278,7 +290,6 @@ class GomokuGame {
       );
       this.renderMoveRecord();
       this.render();
-      showToast('棋盤滿了，平手！');
       return;
     }
 

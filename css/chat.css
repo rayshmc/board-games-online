@@ -1,0 +1,222 @@
+/* #region CELL 10: 聊天室 (房內單一頻道) 與對局中旁觀名單 */
+.chat-mount {
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+}
+
+/* ONE channel for the whole room, so the header is a plain title bar. */
+.chat-title {
+  padding: 9px 12px;
+  background: rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid #5c4033;
+  color: #ffd700;
+  font-size: 1rem;
+  font-weight: bold;
+}
+
+/* 紅 / 黑 / 觀 badge in front of each sender's name. */
+.chat-role {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+.chat-role.red {
+  background: rgba(211, 47, 47, 0.35);
+  color: #ff8a80;
+}
+
+.chat-role.black {
+  background: rgba(77, 182, 172, 0.28);
+  color: #80cbc4;
+}
+
+.chat-role.spectator {
+  background: rgba(255, 255, 255, 0.12);
+  color: #cfd8cf;
+}
+
+/* Chat text must stay selectable even though the global reset disables it. */
+.chat-messages {
+  flex: 1 1 auto;
+  min-height: 110px;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #eaf3ea;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-msg {
+  word-break: break-word;
+}
+
+.chat-msg .chat-author {
+  margin-right: 6px;
+  font-weight: bold;
+  color: #ffd700;
+}
+
+.chat-msg.me .chat-author {
+  color: #9fd6ff;
+}
+
+.chat-msg .chat-time {
+  margin-left: 6px;
+  font-size: 0.75rem;
+  color: #8a9a8a;
+}
+
+.chat-empty {
+  color: #9aa79a;
+  text-align: center;
+  margin: auto 0;
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid #5c4033;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #4a6348;
+  border-radius: 6px;
+  background: #2b3a2a;
+  color: #fff;
+  font-size: 0.95rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-send {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #d32f2f;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.chat-send:hover {
+  background: #b71c1c;
+}
+
+.chat-hint {
+  padding: 4px 10px 8px;
+  font-size: 0.78rem;
+  color: #9aa79a;
+  text-align: center;
+}
+
+/* Room view (對局桌) gives the chat a fixed, comfortable height. */
+.online-lobby-wrapper .chat-panel {
+  max-height: 340px;
+}
+
+/* Live board: right-hand column holding the spectator list + chat. */
+.online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
+}
+
+.online-side-column.hidden {
+  display: none;
+}
+
+.live-spectator-panel {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.side-panel-title {
+  margin-bottom: 8px;
+  font-size: 1rem;
+  font-weight: bold;
+  color: #ffd700;
+}
+
+.online-side-column .spectator-list {
+  max-height: 92px;
+  overflow-y: auto;
+  font-size: 0.95rem;
+}
+
+.online-side-column .chat-panel {
+  flex: 1 1 auto;
+}
+
+
+
+
+
+
+
+
+@media (max-width: 1100px) {
+  .online-side-column {
+    flex: 0 0 210px;
+  }
+  .chat-title {
+    font-size: 0.95rem;
+  }
+}
+
+/* Narrow screens: drop the side column below the board and let it breathe. */
+@media (max-width: 900px) {
+  .board-and-record {
+    flex-wrap: wrap;
+  }
+  .online-side-column {
+    flex: 1 1 100%;
+    max-height: none;
+  }
+  .chat-messages {
+    max-height: 26vh;
+  }
+}
+
+/* Local mode (no side panels): let the board be centered by the flex container */
+body:not(.online-chess) .board-and-record {
+  justify-content: center;
+}
+
+/* #endregion */
