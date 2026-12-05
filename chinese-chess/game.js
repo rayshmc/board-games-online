@@ -675,12 +675,14 @@ function showToast(message, durationMs = 2600) {
   showToast._timer = setTimeout(() => host.classList.remove('show'), durationMs);
 }
 
+export { showToast };
+
 export function initOnlineChessGame(roomData, userId, role) {
   class OnlineGameController extends GameController {
     constructor(room, uid, playerRole) {
       super();
-      // roomData is the room object passed in; roomId must be supplied explicitly.
-      this.roomId = (room && (room.roomId || room.id)) || (roomData && roomData.roomId) || null;
+      // room is the room object passed in; roomId must be supplied explicitly.
+      this.roomId = (room && (room.roomId || room.id)) || null;
       this.userId = uid;
 
       if (!this.roomId) {
@@ -1334,21 +1336,7 @@ export function initOnlineChessGame(roomData, userId, role) {
         this.isFixedFlipped
       );
 
-      // One-time diagnostic so a blank board can be traced precisely.
-      if (!this._diagLogged) {
-        this._diagLogged = true;
-        const parent = this.canvas.parentElement;
-        console.log('[online-board] diag', {
-          role: this.role,
-          roomId: this.roomId,
-          canvasW: this.canvas.width,
-          canvasH: this.canvas.height,
-          parentW: parent ? parent.getBoundingClientRect().width : null,
-          boardRows: Array.isArray(this.board) ? this.board.length : typeof this.board,
-          boardRow0: this.board && this.board[0],
-          viewVisible: !this.canvas.closest('.view-section.hidden')
-        });
-      }
+
     }
   }
 

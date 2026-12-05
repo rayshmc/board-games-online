@@ -34,6 +34,13 @@
           <p>縱橫十九路，黑白對決（即將推出）</p>
           <button class="btn-disabled" disabled>開發中</button>
         </div>
+
+        <div class="game-card" data-game="gomoku">
+          <div class="card-icon">五子</div>
+          <h3>五子棋</h3>
+          <p>黑白對弈，五子連珠，單機雙人對戰</p>
+          <button class="btn-primary">進入遊戲</button>
+        </div>
       </div>
     </main>
 <!-- #endregion -->
@@ -62,8 +69,21 @@
       </div>
     </section>
 
+    <!-- 五子棋模式子選單 -->
+    <section id="gomoku-mode-menu" class="view-section hidden">
+      <h2 class="menu-title">選擇五子棋對戰模式</h2>
+      <div class="mode-grid">
+        <div class="mode-card" data-mode="gomoku-local-pvp">
+          <h3>本機雙人對弈</h3>
+          <p>同機對戰，黑先白後，五子連珠獲勝</p>
+          <button class="btn-primary">開始對戰</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 線上大廳與房間瀏覽視圖 -->
     <section id="view-online-lobby" class="view-section hidden">
+      <!-- 大廳內容卡片（背景/邊框/最大寬度由 .online-lobby-wrapper 提供） -->
       <div class="online-lobby-wrapper">
         <div class="lobby-header">
           <h2>線上對戰大廳</h2>
@@ -199,12 +219,41 @@
         </div>
 
          <footer class="controls">
-            <button id="btn-restart" class="btn">請求重開</button>
-            <button id="btn-undo" class="btn">請求悔棋</button>
+            <button id="btn-restart" class="btn">重開</button>
+            <button id="btn-undo" class="btn">悔棋</button>
             <button id="btn-surrender" class="btn btn-danger hidden">認輸投降</button>
             <button id="btn-draw" class="btn btn-warn hidden">請求和棋</button>
             <button id="btn-flip-toggle" class="btn" title="切換棋盤自動翻轉">翻轉棋盤: 開</button>
           </footer>
+      </div>
+    </section>
+
+    <!-- 五子棋遊戲對戰視圖與互動控制按鈕 -->
+    <section id="view-gomoku" class="view-section hidden">
+      <div class="game-wrapper gomoku-game-wrapper">
+        <!-- 將狀態欄移到棋盤上方 -->
+        <div class="gomoku-header">
+          <!-- 黑方先行背景框，使用棋盤色系 -->
+          <div class="turn-indicator-box black">
+            <span id="gomoku-turn-indicator" class="turn">黑方先行</span>
+          </div>
+        </div>
+
+        <div class="board-and-record">
+          <div class="board-container gomoku-board-container">
+            <canvas id="gomoku-board"></canvas>
+          </div>
+
+          <div id="gomoku-move-record-panel" class="move-record-panel hidden">
+            <div class="move-record-title">棋譜記錄 <button id="btn-copy-gomoku-moves" class="btn-copy-moves">複製棋譜</button></div>
+            <div id="gomoku-move-record-list" class="move-record-list"></div>
+          </div>
+        </div>
+
+        <footer class="controls">
+          <button id="btn-gomoku-restart" class="btn">重開</button>
+          <button id="btn-gomoku-undo" class="btn">悔棋</button>
+        </footer>
       </div>
     </section>
 
