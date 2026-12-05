@@ -6,14 +6,16 @@ let localChessGame = null;
 
 const menuSection = document.getElementById('game-menu');
 const modeMenuSection = document.getElementById('chess-mode-menu');
+const gomokuModeMenuSection = document.getElementById('gomoku-mode-menu');
 const onlineLobbySection = document.getElementById('view-online-lobby');
 const chessSection = document.getElementById('view-chinese-chess');
 const roomSection = document.getElementById('view-room-room');
 const goSection = document.getElementById('view-go');
+const gomokuSection = document.getElementById('view-gomoku');
 const btnBackMenu = document.getElementById('btn-back-menu');
 
 function hideAllViews() {
-  [menuSection, modeMenuSection, onlineLobbySection, chessSection, roomSection, goSection].forEach(sec => {
+  [menuSection, modeMenuSection, gomokuModeMenuSection, onlineLobbySection, chessSection, roomSection, goSection, gomokuSection].forEach(sec => {
     if (sec) sec.classList.add('hidden');
   });
 }
@@ -28,6 +30,13 @@ function showMainLobby() {
 function showChessModeMenu() {
   hideAllViews();
   modeMenuSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+  document.body.classList.remove('online-chess');
+}
+
+function showGomokuModeMenu() {
+  hideAllViews();
+  document.getElementById('gomoku-mode-menu').classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
   document.body.classList.remove('online-chess');
 }
@@ -127,12 +136,51 @@ async function launchChineseChessLocalPvE(difficulty = 'medium') {
   localChessGame.configureAI({ aiColor: 'b', humanColor: 'r', difficulty });
 }
 
+// ---------------------------------------------------------------------------
+// 五子棋本機雙人對弈
+// ---------------------------------------------------------------------------
+async function launchGomokuLocalPvP() {
+  hideAllViews();
+  gomokuSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+  document.body.classList.remove('online-chess');
+
+  // Hide online-only UI
+  const nameBar = document.getElementById('player-name-bar');
+  const recPanel = document.getElementById('move-record-panel');
+  const specBanner = document.getElementById('spectator-banner');
+  const sideColumn = document.getElementById('online-side-column');
+  if (nameBar) nameBar.classList.add('hidden');
+  if (specBanner) specBanner.classList.add('hidden');
+  if (sideColumn) sideColumn.classList.add('hidden');
+
+  // Show Gomoku move record panel alongside the board
+  const gomokuRecPanel = document.getElementById('gomoku-move-record-panel');
+  if (gomokuRecPanel) gomokuRecPanel.classList.remove('hidden');
+
+  // Clear leftover handlers
+  ['btn-gomoku-restart', 'btn-gomoku-undo'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.onclick = null; el.disabled = false; }
+  });
+
+  const { initGomokuGame } = await import('./gomoku/game.js');
+  localGomokuGame = initGomokuGame();
+  activeGomokuGame = localGomokuGame;
+}
+
+// Separate handle for the local Gomoku controller
+let localGomokuGame = null;
+let activeGomokuGame = null;
+
 // #endregion
 // #region CELL 3: 事件綁定與路由監聽
 document.querySelectorAll('.game-card').forEach(card => {
   card.addEventListener('click', () => {
     if (card.dataset.game === 'chinese-chess') {
       showChessModeMenu();
+    } else if (card.dataset.game === 'gomoku') {
+      showGomokuModeMenu();
     }
   });
 });
@@ -147,6 +195,8 @@ document.querySelectorAll('.mode-card').forEach(card => {
       import('./chinese-chess/online.js').then(module => module.initOnlineLobby());
     } else if (modeType === 'local-pve') {
       showAiDifficultyModal();
+    } else if (modeType === 'gomoku-local-pvp') {
+      launchGomokuLocalPvP();
     }
   });
 });
@@ -179,6 +229,14 @@ btnBackMenu.addEventListener('click', () => {
       }
       showChessModeMenu();
     }
+  } else if (!gomokuSection.classList.contains('hidden')) {
+    // Local Gomoku board: stop the game and return to the main lobby.
+    if (activeGomokuGame && typeof activeGomokuGame.teardown === 'function') {
+      activeGomokuGame.teardown();
+    }
+    localGomokuGame = null;
+    activeGomokuGame = null;
+    showMainLobby();
   } else {
     showMainLobby();
   }
