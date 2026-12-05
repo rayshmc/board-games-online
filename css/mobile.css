@@ -1,0 +1,25 @@
+/* #region CELL 9: 小螢幕 (手機) 相容性調整 */
+/* Compact chrome on small phones so the scaled-up board + request buttons
+   still fit without horizontal scrolling, while keeping >=44px tap targets. */
+@media (max-width: 480px) {
+  .app-header { padding: 10px 14px; }
+  .logo-area h2 { font-size: 1.1rem; }
+  .btn-secondary { padding: 8px 14px; font-size: 0.95rem; }
+  .view-section { padding: 12px; }
+  .game-wrapper { padding: 8px; gap: 10px; }
+  .online-lobby-wrapper { padding: 16px; }
+  .room-players-info { padding: 20px 10px; gap: 10px; }
+  .player-slot { min-width: 0; flex: 1; }
+  .room-item { flex-direction: column; align-items: stretch; }
+  .room-item button { width: 100%; min-height: 46px; }
+  .modal-content { padding: 20px; }
+
+  /* Four request buttons in one row are cramped on a phone — use a 2x2 grid. */
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .btn { min-height: 50px; font-size: 1rem; }
+}
+/* #endregion */

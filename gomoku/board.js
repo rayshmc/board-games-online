@@ -110,8 +110,8 @@ export class BoardRenderer {
     } else if (isGameOver && winCells) {
       this.drawGameOverBanner();
     }
-    // 繪製懸停預覽格子
-    if (previewMove) {
+    // 繪製懸停預覽格子（對局結束後不再顯示，避免蓋在結束提示上）
+    if (previewMove && !isGameOver) {
       this.drawPreviewMove(previewMove);
     }
   }
