@@ -8,6 +8,7 @@
   <meta name="description" content="線上棋類大廳：中國象棋與五子棋，支援單機雙人與線上對戰。">
   <title>線上棋類大廳</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♟</text></svg>">
 </head>
 <body>
   <div class="app-container">
@@ -79,6 +80,12 @@
           <h3>本機雙人對弈</h3>
           <p>同機對戰，黑先白後，五子連珠獲勝</p>
           <button class="btn-primary">開始對戰</button>
+        </div>
+
+        <div class="mode-card" data-mode="gomoku-online-pvp">
+          <h3>線上聯機對戰</h3>
+          <p>建立或加入線上房間，即時對弈與狀態偵測</p>
+          <button class="btn-primary">進入大廳</button>
         </div>
       </div>
     </section>
@@ -171,7 +178,7 @@
       <div class="modal-content">
         <h3>設定您的線上名稱</h3>
         <p>請輸入您的暱稱</p>
-        <input type="text" id="username-input" placeholder="輸入暱稱..." maxlength="12">
+        <input type="text" id="username-input" name="username" placeholder="輸入暱稱..." maxlength="12" autocomplete="username">
         <div id="username-error" class="error-msg hidden">此名稱已被其他人使用，請更換名稱</div>
         <button id="btn-submit-username" class="btn-primary">確認進入</button>
       </div>
@@ -223,8 +230,8 @@
          <footer class="controls">
             <button id="btn-restart" class="btn">重開</button>
             <button id="btn-undo" class="btn">悔棋</button>
-            <button id="btn-surrender" class="btn btn-danger hidden">認輸投降</button>
-            <button id="btn-draw" class="btn btn-warn hidden">請求和棋</button>
+            <button id="btn-surrender" class="btn btn-danger hidden">認輸</button>
+            <button id="btn-draw" class="btn btn-warn hidden">和棋</button>
             <button id="btn-flip-toggle" class="btn" title="切換棋盤自動翻轉">翻轉棋盤: 開</button>
           </footer>
       </div>
@@ -233,11 +240,19 @@
     <!-- 五子棋遊戲對戰視圖與互動控制按鈕 -->
     <section id="view-gomoku" class="view-section hidden">
       <div class="game-wrapper gomoku-game-wrapper">
-        <!-- 將狀態欄移到棋盤上方 -->
-        <div class="gomoku-header">
-          <!-- 黑方先行背景框，使用棋盤色系 -->
-          <div class="turn-indicator-box black">
-            <span id="gomoku-turn-indicator" class="turn">黑方先行</span>
+        <div class="game-header">
+          <div class="status-bar">
+            <span id="gomoku-turn-indicator" class="turn black">黑方走棋</span>
+          </div>
+          <!-- Online player name bar (hidden in local mode) -->
+          <div id="player-name-bar-gomoku" class="player-name-bar hidden">
+            <span id="name-black-gomoku" class="pname black-side">黑方</span>
+            <span class="pname vs">VS</span>
+            <span id="name-white-gomoku" class="pname white-side">白方</span>
+          </div>
+          <!-- Spectator indicator (online only): clearly tells onlookers they cannot move -->
+          <div id="spectator-banner-gomoku" class="spectator-banner hidden">
+            旁觀模式：您正在觀戰，無法走棋
           </div>
         </div>
 
@@ -250,11 +265,24 @@
             <div class="move-record-title">棋譜記錄 <button id="btn-copy-gomoku-moves" class="btn-copy-moves">複製棋譜</button></div>
             <div id="gomoku-move-record-list" class="move-record-list"></div>
           </div>
+
+          <!-- 對局進行中：旁觀名單 + 聊天室（僅線上對局顯示，由 chat.js 建立 UI） -->
+          <div id="online-side-column-gomoku" class="online-side-column hidden">
+            <div class="live-spectator-panel">
+              <div class="side-panel-title">
+                旁觀者 <span id="live-spectator-count-gomoku" class="spectator-count">0</span>
+              </div>
+              <div id="live-spectator-list-gomoku" class="spectator-list">目前沒有旁觀者</div>
+            </div>
+            <div class="chat-mount" id="live-chat-mount-gomoku"></div>
+          </div>
         </div>
 
         <footer class="controls">
           <button id="btn-gomoku-restart" class="btn">重開</button>
           <button id="btn-gomoku-undo" class="btn">悔棋</button>
+          <button id="btn-surrender-gomoku" class="btn btn-danger hidden">認輸</button>
+          <button id="btn-draw-gomoku" class="btn btn-warn hidden">和棋</button>
         </footer>
       </div>
     </section>

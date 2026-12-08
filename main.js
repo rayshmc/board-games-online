@@ -62,6 +62,9 @@ function showRoomView() {
 // switch to the board view, hide online-only widgets, drop stale handlers and
 // dispose whatever controller is currently attached to the shared canvas.
 async function prepareLocalChessBoard() {
+  // Clean up any Gomoku controller to avoid cross-contamination
+  teardownGomoku();
+
   hideAllViews();
   chessSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
@@ -142,6 +145,14 @@ async function launchChineseChessLocalPvE(difficulty = 'medium') {
 // Local Gomoku (hotseat) match
 // ---------------------------------------------------------------------------
 function teardownGomoku() {
+  // Clean up online Gomoku if active
+  if (activeGomokuGame && activeGomokuGame.roomId) {
+    if (typeof window.__teardownOnlineGomoku === 'function') {
+      try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
+    }
+    window.__teardownOnlineGomoku = null;
+    activeGomokuGame = null;
+  }
   const game = activeGomokuGame || localGomokuGame;
   if (game && typeof game.teardown === 'function') {
     try { game.teardown(); } catch (e) { /* ignore */ }
@@ -152,15 +163,24 @@ function teardownGomoku() {
 
 async function launchGomokuLocalPvP() {
   teardownGomoku();
+  // Explicitly clear Chinese Chess controller to avoid cross-contamination
+  if (activeChessGame) {
+    try { activeChessGame.teardown(); } catch (e) { /* ignore */ }
+    activeChessGame = null;
+  }
+  if (localChessGame) {
+    try { localChessGame.teardown(); } catch (e) { /* ignore */ }
+    localChessGame = null;
+  }
   hideAllViews();
   gomokuSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
   document.body.classList.remove('online-chess');
 
   // Hide online-only UI
-  const nameBar = document.getElementById('player-name-bar');
-  const specBanner = document.getElementById('spectator-banner');
-  const sideColumn = document.getElementById('online-side-column');
+  const nameBar = document.getElementById('player-name-bar-gomoku');
+  const specBanner = document.getElementById('spectator-banner-gomoku');
+  const sideColumn = document.getElementById('online-side-column-gomoku');
   if (nameBar) nameBar.classList.add('hidden');
   if (specBanner) specBanner.classList.add('hidden');
   if (sideColumn) sideColumn.classList.add('hidden');
@@ -170,9 +190,14 @@ async function launchGomokuLocalPvP() {
   if (gomokuRecPanel) gomokuRecPanel.classList.remove('hidden');
 
   // Clear leftover handlers
-  ['btn-gomoku-restart', 'btn-gomoku-undo'].forEach(id => {
+  ['btn-gomoku-restart', 'btn-gomoku-undo', 'btn-surrender-gomoku', 'btn-draw-gomoku'].forEach(id => {
     const el = document.getElementById(id);
     if (el) { el.onclick = null; el.disabled = false; }
+  });
+  // 認輸 / 和棋 are online-only, hide them in local mode
+  ['btn-surrender-gomoku', 'btn-draw-gomoku'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
   });
 
   const { initGomokuGame } = await import('./gomoku/game.js');
@@ -206,6 +231,9 @@ document.querySelectorAll('.mode-card').forEach(card => {
       showAiDifficultyModal();
     } else if (modeType === 'gomoku-local-pvp') {
       launchGomokuLocalPvP();
+    } else if (modeType === 'gomoku-online-pvp') {
+      showOnlineLobby();
+      import('./gomoku/online.js').then(module => module.initOnlineLobby());
     }
   });
 });
@@ -239,9 +267,24 @@ btnBackMenu.addEventListener('click', () => {
       showChessModeMenu();
     }
   } else if (!gomokuSection.classList.contains('hidden')) {
-    // Local Gomoku board: stop the game and return to the main lobby.
-    teardownGomoku();
-    showMainLobby();
+    // Gomoku board (local or online): check if online game.
+    if (activeGomokuGame && activeGomokuGame.roomId) {
+      if (typeof window.__teardownOnlineGomoku === 'function') {
+        try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
+      }
+      window.__teardownOnlineGomoku = null;
+      activeGomokuGame = null;
+      const hook = window.__leaveOnlineRoom;
+      if (typeof hook === 'function') hook();
+      // Remove online mode classes
+      document.body.classList.remove('online-gomoku');
+      gomokuSection.classList.remove('body-online-gomoku');
+      showOnlineLobby();
+    } else {
+      // Local Gomoku board: stop the game and return to the main lobby.
+      teardownGomoku();
+      showMainLobby();
+    }
   } else {
     showMainLobby();
   }
@@ -250,6 +293,17 @@ btnBackMenu.addEventListener('click', () => {
 document.getElementById('btn-home').addEventListener('click', () => {
   if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
     activeChessGame.cancelPendingAI();
+  }
+  // Clean up online Gomoku if active
+  if (activeGomokuGame && activeGomokuGame.roomId) {
+    if (typeof window.__teardownOnlineGomoku === 'function') {
+      try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
+    }
+    window.__teardownOnlineGomoku = null;
+    activeGomokuGame = null;
+    // Remove online mode classes
+    document.body.classList.remove('online-gomoku');
+    gomokuSection.classList.remove('body-online-gomoku');
   }
   if (roomSection && !roomSection.classList.contains('hidden')) {
     const hook = window.__leaveOnlineRoom;
@@ -313,6 +367,9 @@ export async function launchOnlineChess(roomData, userId, role) {
     window.__teardownOnlineChess = null;
   }
 
+  // Explicitly clear Gomoku controller to avoid cross-contamination
+  teardownGomoku();
+
   // The local hotseat controller shares the same canvas / buttons, so dispose
   // it before the online controller attaches its own listeners.
   if (localChessGame) {
@@ -334,6 +391,42 @@ export async function launchOnlineChess(roomData, userId, role) {
   return activeChessGame;
 }
 
+// ---- Online Gomoku ---------------------------------------------------------
+export async function launchOnlineGomoku(roomData, userId, role) {
+  if (typeof window.__teardownOnlineGomoku === 'function') {
+    try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
+    window.__teardownOnlineGomoku = null;
+  }
+
+  // Explicitly clear Chinese Chess controller to avoid cross-contamination
+  if (activeChessGame) {
+    try { activeChessGame.teardown(); } catch (e) { /* ignore */ }
+    activeChessGame = null;
+  }
+  if (localChessGame) {
+    try { localChessGame.teardown(); } catch (e) { /* ignore */ }
+    localChessGame = null;
+  }
+
+  if (localGomokuGame) {
+    try { localGomokuGame.teardown(); } catch (e) { /* ignore */ }
+    localGomokuGame = null;
+  }
+  activeGomokuGame = null;
+
+  hideAllViews();
+  gomokuSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+
+  // Online mode: add online-gomoku class to both body and view section for CSS specificity
+  document.body.classList.add('online-gomoku');
+  gomokuSection.classList.add('body-online-gomoku');
+
+  const { initOnlineGomokuGame } = await import('./gomoku/game.js');
+  activeGomokuGame = initOnlineGomokuGame(roomData, userId, role);
+  return activeGomokuGame;
+}
+
 // Expose navigation on window so online.js can switch views synchronously and
 // reliably (avoids depending on dynamic re-import of this entry module, which
 // can fail silently in some dev-server setups). online.js calls these directly.
@@ -342,5 +435,6 @@ window.__returnToOnlineLobby = returnToOnlineLobby;
 window.__showOnlineLobby = showOnlineLobby;
 window.__showChessModeMenu = showChessModeMenu;
 window.__launchOnlineChess = launchOnlineChess;
+window.__launchOnlineGomoku = launchOnlineGomoku;
 // #endregion
 

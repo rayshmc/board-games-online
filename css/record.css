@@ -18,6 +18,7 @@
 }
 .player-name-bar .red-side { color: #ff5252; }
 .player-name-bar .black-side { color: #4db6ac; }
+.player-name-bar .white-side { color: #f0f0f0; }
 .player-name-bar .vs { color: #ffd700; }
 .player-name-bar .pname.me {
   outline: 2px solid #ffd700;
@@ -48,6 +49,10 @@
 .player-name-bar .black-side.turn-active {
   background: rgba(77, 182, 172, 0.3);
   box-shadow: 0 0 14px rgba(77, 182, 172, 0.85), inset 0 0 0 2px #4db6ac;
+}
+.player-name-bar .white-side.turn-active {
+  background: rgba(240, 240, 240, 0.4);
+  box-shadow: 0 0 14px rgba(240, 240, 240, 0.8), inset 0 0 0 2px #e0e0e0;
 }
 
 @keyframes turnPulse {

@@ -12,6 +12,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const db = getDatabase(app);
 
+// Game-specific Firebase path prefixes to separate Chinese Chess and Gomoku systems
+export const GAME_PREFIX = 'chess';
+export const ONLINE_USERS_PATH = `${GAME_PREFIX}_online_users`;
+export const TAKEN_NAMES_PATH = `${GAME_PREFIX}_taken_names`;
+
 // Identify the player. This MUST be unique per page load / tab. Storing it in
 // localStorage shares one id across the whole profile, and even sessionStorage
 // can be COPIED when a tab is duplicated — either way two tabs end up with the

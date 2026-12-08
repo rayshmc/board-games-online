@@ -12,7 +12,15 @@ export class BoardRenderer {
     this.lastOpts = null;
 
     if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
-      this._ro = new ResizeObserver(() => this._redrawLast());
+      this._ro = new ResizeObserver((entries) => {
+        // Ignore resize events when parent is hidden (0 size)
+        for (const entry of entries) {
+          if (entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+            this._redrawLast();
+            break;
+          }
+        }
+      });
       this._ro.observe(canvas.parentElement);
     }
   }

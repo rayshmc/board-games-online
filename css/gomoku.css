@@ -1,90 +1,230 @@
 /* #region CELL 10: 五子棋 UI 佈局與回合指示器樣式 */
-/* Gomoku header sits vertically above the board container, with status bar centered. */
+/* Gomoku header sits vertically above the board container, with status bar centered.
+   Matches Chinese Chess layout: width scales with viewport, extra width in online mode. */
 #view-gomoku .gomoku-game-wrapper {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   width: 100%;
-  max-width: max(500px, min(1600px, calc(100vh - 235px)));
+  max-width: max(600px, min(1800px, calc((100vh - 235px) * 0.95)));
+  padding: 16px;
+  box-sizing: border-box;
+  min-height: 0;
 }
 
 @supports (height: 100dvh) {
   #view-gomoku .gomoku-game-wrapper {
-    max-width: max(500px, min(1600px, calc(100dvh - 235px)));
+    max-width: max(600px, min(1800px, calc((100dvh - 235px) * 0.95)));
+  }
+}
+
+/* ONLINE mode: extra width for side panels (move record + spectator/chat).
+   Matches Chinese Chess: base width * 0.95 + 600px for two side columns.
+   Higher specificity (ID + class) to override base #view-gomoku .gomoku-game-wrapper. */
+#view-gomoku.body-online-gomoku .gomoku-game-wrapper,
+body.online-gomoku #view-gomoku .gomoku-game-wrapper {
+  max-width: max(600px, min(1800px, calc((100vh - 235px) * 0.95 + 600px)));
+}
+@supports (height: 100dvh) {
+  #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
+  body.online-gomoku #view-gomoku .gomoku-game-wrapper {
+    max-width: max(600px, min(1800px, calc((100dvh - 235px) * 0.95 + 600px)));
   }
 }
 
 /* Gomoku uses a square board, unlike the 9:10 Chinese chess board. */
 .gomoku-board-container {
   aspect-ratio: 1 / 1;
+  width: 100%;
+  min-height: 400px; /* Ensure minimum board size on large screens */
 }
 
-/* Keep the board itself centered. The move-record panel is taken out of flow
-   and parked just to the left of the board, so it neither shifts the board
-   off-centre nor steals width from it. */
+/* Use the shared flex layout from record.css for board-and-record:
+   order 1: move-record-panel (left)
+   order 2: board-container (center)
+   order 3: online-side-column (right) */
 #view-gomoku .board-and-record {
-  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
   justify-content: center;
+  width: 100%;
+  min-height: 0;
+  /* Stretch to fill wrapper width despite align-items: center on parent */
+  align-self: stretch;
 }
 
+#view-gomoku .board-and-record .board-container {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  order: 2;
+}
+
+/* Move-record side panel (LEFT) */
 #view-gomoku .move-record-panel {
-  position: absolute;
-  top: 0;
-  right: 100%;
-  margin-right: 16px;
-  width: 200px;
-  max-height: 40vh;
+  flex: 0 0 200px;
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+  overflow: hidden;
+  order: 1;
+}
+
+/* Live board: right-hand column holding the spectator list + chat. */
+#view-gomoku .online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
 }
 
 /* Not enough room beside the board: stack the record panel below it instead. */
 @media (max-width: 1100px) {
   #view-gomoku .board-and-record {
-    flex-direction: column;
-    align-items: center;
+    flex-wrap: wrap;
   }
   #view-gomoku .move-record-panel {
-    position: static;
-    order: 3;
-    width: 100%;
+    flex: 1 1 100%;
     max-width: min(100%, 480px);
     max-height: 24vh;
-    margin-right: 0;
+    order: 3;
+  }
+  #view-gomoku .online-side-column {
+    flex: 1 1 100%;
+    max-height: none;
+    order: 4;
   }
 }
 
-/* Header above the board, centered. The status indicator is wrapped in a styled box. */
-.gomoku-header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 24px;
+/* Narrow screens: drop side column below board */
+@media (max-width: 900px) {
+  #view-gomoku .board-and-record {
+    flex-wrap: wrap;
+  }
+  #view-gomoku .online-side-column {
+    flex: 1 1 100%;
+    max-height: none;
+  }
 }
 
-/* Turn indicator box with rounded corners and subtle shadow. */
-.turn-indicator-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 8px 18px;
+/* Header above the board, centered. */
+#view-gomoku .game-header {
+  text-align: center;
+  width: 100%;
+}
+
+/* Turn indicator - match Chinese Chess style: simple colored text, no background boxes */
+#view-gomoku .status-bar {
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+
+#gomoku-turn-indicator {
+  display: inline-block;
+  padding: 6px 16px;
   border-radius: 6px;
   font-size: 1.1rem;
   font-weight: bold;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  transition: color 0.2s ease;
 }
 
-/* Color variations for black/white sides in the turn indicator box. */
-.turn-indicator-box.black {
-  background-color: #1e261c;
-  color: #e0e0e0;
-  border: 1px solid #3b4a37;
+/* Color variations for black/white sides - match Chinese Chess */
+#gomoku-turn-indicator.turn.black {
+  color: #4db6ac;
 }
 
-.turn-indicator-box.white {
-  background-color: #f0f0f0;
-  color: #1e261c;
-  border: 1px solid #d0d0d0;
+#gomoku-turn-indicator.turn.white {
+  color: #f0f0f0;
 }
+
+/* Online turn indicator variations - use text color like Chinese Chess */
+#gomoku-turn-indicator.my-turn {
+  color: #4caf50;
+  animation: turnPulse 1.5s ease-in-out infinite;
+}
+
+#gomoku-turn-indicator.opponent-turn {
+  color: #ef5350;
+}
+
+#gomoku-turn-indicator.spectator {
+  color: #42a5f5;
+}
+
+@keyframes turnPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gomoku-turn-indicator.my-turn { animation: none; opacity: 1; }
+}
+
+/* Online Gomoku: player name bar styling (match Chinese Chess) */
+body.online-gomoku .player-name-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin-top: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+body.online-gomoku .player-name-bar .pname {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+body.online-gomoku .player-name-bar .pname.me {
+  outline: 2px solid #ffd700;
+}
+
+body.online-gomoku .player-name-bar .pname.me::after {
+  content: '（你）';
+  font-size: 0.85rem;
+  color: #ffd700;
+}
+
+/* Turn active glow for active player */
+body.online-gomoku .player-name-bar .pname.turn-active {
+  animation: turnPulse 1.5s ease-in-out infinite;
+}
+body.online-gomoku .player-name-bar .pname.turn-active::before {
+  content: '▶';
+  margin-right: 6px;
+  font-size: 0.9em;
+  color: #ffd700;
+}
+body.online-gomoku .player-name-bar .black-side.turn-active {
+  background: rgba(77, 182, 172, 0.4);
+  box-shadow: 0 0 14px rgba(77, 182, 172, 0.85), inset 0 0 0 2px #4db6ac;
+  transform: scale(1.05);
+}
+body.online-gomoku .player-name-bar .white-side.turn-active {
+  background: rgba(240, 240, 240, 0.5);
+  box-shadow: 0 0 14px rgba(240, 240, 240, 0.8), inset 0 0 0 2px #e0e0e0;
+  transform: scale(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.online-gomoku .player-name-bar .pname.turn-active {
+    animation: none;
+    transform: scale(1.05);
+  }
+}
+
 /* #endregion */

@@ -5,7 +5,8 @@ import {
 import {
   db, session,
   ONLINE_WINDOW_MS, PRESENCE_RETENTION_MS,
-  ROOM_OWNER_GRACE_MS, ROOM_CREATE_GRACE_MS, ROOM_STALE_MS
+  ROOM_OWNER_GRACE_MS, ROOM_CREATE_GRACE_MS, ROOM_STALE_MS,
+  ONLINE_USERS_PATH, TAKEN_NAMES_PATH
 } from './online-context.js';
 import { enterRoom } from './online-rooms.js';
 
@@ -23,7 +24,7 @@ export function initLobbyListeners() {
   lobbyListenersAttached = true;
 
   const roomsRef = ref(db, 'rooms');
-  const usersRef = ref(db, 'online_users');
+  const usersRef = ref(db, ONLINE_USERS_PATH);
 
   lobbyUsersUnsub = onValue(usersRef, (snapshot) => {
     const users = snapshot.val() || {};
@@ -40,18 +41,18 @@ export function initLobbyListeners() {
         // room retention can still read lastSeen during the 30s grace period.
         // 清除過期（超過保留期）的使用者紀錄
         removedUids.push(uid);
-        remove(ref(db, `online_users/${uid}`)).catch(() => {});
+        remove(ref(db, `${ONLINE_USERS_PATH}/${uid}`)).catch(() => {});
       }
     });
 
     // Release any usernames still owned by the removed (stale) users so the
     // names become available again if onDisconnect did not fire.
     if (removedUids.length) {
-      get(ref(db, 'taken_names')).then(nameSnap => {
+      get(ref(db, TAKEN_NAMES_PATH)).then(nameSnap => {
         const names = nameSnap.val() || {};
         Object.keys(names).forEach(key => {
           if (removedUids.includes(names[key])) {
-            remove(ref(db, `taken_names/${key}`)).catch(() => {});
+            remove(ref(db, `${TAKEN_NAMES_PATH}/${key}`)).catch(() => {});
           }
         });
       }).catch(() => {});

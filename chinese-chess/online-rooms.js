@@ -279,7 +279,7 @@ window.__onOnlineGameEnded = (roomId) => {
   // and tear the board down / restore the room view for every client.
 };
 
-function joinSeat(color) {
+export function joinSeat(color) {
   if (!session.roomId) return;
   const seatKey = color === 'red' ? 'redPlayer' : 'blackPlayer';
   const otherSeatKey = color === 'red' ? 'blackPlayer' : 'redPlayer';
