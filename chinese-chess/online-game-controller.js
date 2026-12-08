@@ -249,7 +249,7 @@ export function initOnlineChessGame(roomData, userId, role) {
         const winnerColor = result.winner;
         const winner = winnerColor === RED ? '紅方' : '黑方';
         if (result.reason === 'resign') {
-          title = '認輸投降';
+          title = '認輸';
         } else if (result.reason === 'stalemate') {
           title = '困斃！';
         } else {
@@ -278,7 +278,7 @@ export function initOnlineChessGame(roomData, userId, role) {
         } else if (typeof window.__returnToOnlineLobby === 'function') {
           window.__returnToOnlineLobby();
         }
-      }, 2600);
+      }, 10000); // 10 seconds to let players read the result
     }
 
         // Detach all Firebase listeners so a finished board can be safely discarded
@@ -391,7 +391,7 @@ export function initOnlineChessGame(roomData, userId, role) {
       const labels = {
         undo: { title: '對手請求悔棋', msg: `${req.fromName || '對手'} 請求悔棋，是否同意？` },
         restart: { title: '對手請求重開', msg: `${req.fromName || '對手'} 請求重新開始本局，是否同意？` },
-        draw: { title: '對手請求和棋', msg: `${req.fromName || '對手'} 請求此局和棋，是否同意？` }
+        draw: { title: '對手請求和棋', msg: `${req.fromName || '對手'} 請求和棋，是否同意？` }
       };
       const info = labels[req.type] || { title: '對手請求', msg: '對手向你發出了一個請求。' };
       if (titleEl) titleEl.textContent = info.title;
@@ -593,7 +593,7 @@ export function initOnlineChessGame(roomData, userId, role) {
           showToast('本局已結束。');
           return;
         }
-        if (confirm('確定要直接「認輸投降」放棄本局嗎？此動作無法復原。')) {
+        if (confirm('確定要直接「認輸」放棄本局嗎？此動作無法復原。')) {
           // The resigner loses; the winner is the opposite side.
           const winnerColor = this.role === 'red' ? BLACK : RED;
           this._resultRecorded = true;
@@ -606,7 +606,7 @@ export function initOnlineChessGame(roomData, userId, role) {
 
             if (btnDraw) btnDraw.onclick = () => {
         if (this.isGameOver) { showToast('本局已結束。'); return; }
-        if (confirm('確定要向對手發送「請求和棋」嗎？')) {
+        if (confirm('確定要向對手發送「和棋」嗎？')) {
           this.sendRequest('draw');
           showToast('已發送和棋請求，等待對手回覆…');
         }

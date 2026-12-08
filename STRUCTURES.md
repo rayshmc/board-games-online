@@ -14,9 +14,12 @@ A **static, framework-free web app** for playing board games in the browser:
 
 - **Chinese Chess (中國象棋)** — local hotseat, local vs AI (PvE), and online PvP
   via Firebase Realtime Database.
-- **Gomoku (五子棋)** — local hotseat only.
+- **Gomoku (五子棋)** — local hotseat, and online PvP via Firebase Realtime Database.
 - **Go (圍棋)** — placeholder only; disabled in the menu.
 - UI text is **Traditional Chinese (zh-Hant)**.
+
+**Firebase Realtime Database:**
+`https://board-games-online-65a0c-default-rtdb.asia-southeast1.firebasedatabase.app`
 
 There is **no build system, bundler, test runner, or `package.json`**.
 The app is plain HTML + CSS + native ES modules, served as static files.
@@ -66,11 +69,21 @@ boardgamesonline/
 │  ├─ online-rooms.js             # Room view, seating, leave/reset lifecycle
 │  └─ online-navigation.js        # View navigation via window hooks
 ├─ gomoku/
-│  ├─ game.js                     # GomokuGame + initGomokuGame()
-│  ├─ board.js                    # Canvas renderer
+│  ├─ game.js                     # Public barrel (re-exports entry points)
+│  ├─ game-controller.js          # Local hotseat controller (GomokuGame)
+│  ├─ online-game-controller.js   # Online PvP controller (extends GomokuGame)
+│  ├─ board.js                    # Canvas renderer (BoardRenderer)
 │  ├─ configurable-rules.js       # Board size, win detection, move helpers
 │  ├─ audio.js                    # Web Audio sound effects
-│  └─ strings.js                  # Gomoku UI strings
+│  ├─ strings.js                  # Gomoku UI strings
+│  ├─ chat.js                     # ChatPanel + SpectatorList widgets (gomoku-rooms paths)
+│  ├─ firebase-normalizers.js     # Firebase object/array <-> plain array helpers
+│  ├─ online.js                   # Online lobby entry: initOnlineLobby()
+│  ├─ online-context.js           # Firebase app/db, shared session, timing constants
+│  ├─ online-identity.js          # Username claim/release + presence
+│  ├─ online-room-list.js         # Realtime room browser + room creation
+│  ├─ online-rooms.js             # Room view, seating, leave/reset lifecycle
+│  └─ online-navigation.js        # View navigation via window hooks
 ├─ go/
 │  └─ go.js                       # Empty placeholder (game disabled)
 ├─ boardgames-offline-embed.txt   # GENERATED single-file offline build (do not hand-edit)
@@ -206,18 +219,76 @@ or reuse these constants.
 
 ### 4.2 Gomoku
 
-- `gomoku/game.js` — `GomokuGame` class + `initGomokuGame()`.
-- `gomoku/configurable-rules.js` — mutable `BOARD_SIZE` (default 15), colours
-  (`BLACK='b'`, `WHITE='w'`), `getInitialBoard`, `checkWin`, `makeMove`,
-  `undoMove`, `moveToNotation`, `setBoardSize`.
-- `gomoku/board.js` — `BoardRenderer`.
-- `gomoku/audio.js` — `sounds`.
-- `gomoku/strings.js` — `STRINGS` + `formatGomokuString`.
+The public entry is `gomoku/game.js`, a **barrel**:
 
-Lifecycle: `init()`, `teardown()`, `restart()`, `undo()`, `cancelPendingOverlay()`,
-`clearOverlay()`, `render()`, `renderMoveRecord()`, `copyMoves()`.
+```js
+export { GomokuGame, initGomokuGame } from './game-controller.js';
+export { initOnlineGomokuGame } from './online-game-controller.js';
+export { initOnlineLobby } from './online.js';
+```
 
-Gomoku is local-only. Do not wire it to Firebase unless explicitly requested.
+**Local controller** (`game-controller.js`, currently `game.js`)
+
+- `class GomokuGame` owns the `#gomoku-board` canvas, buttons, move record,
+  status bar, sounds and local rules.
+- `initGomokuGame()` creates the instance.
+- Lifecycle / behavior: `restart()`, `undo()`, `teardown()`, `render()`,
+  `renderMoveRecord()`, `copyMoves()`, `updatePlayerTurnHighlight()`,
+  `renderPlayerNames()`, `setRestartAttention()`, `triggerOverlay()`.
+
+**Online controller** (`online-game-controller.js`)
+
+- `initOnlineGomokuGame(roomData, userId, role)` defines and instantiates an
+  `OnlineGomokuGame` that **extends `GomokuGame`**.
+- It syncs moves/history/status to Firebase (under `gomoku-rooms/{roomId}`),
+  locks input to the player's colour, shows the player name bar / spectator
+  banner, and wires chat + spectator lists.
+- It must call `super()` first and must not duplicate listeners already owned
+  by the base controller.
+
+**Supporting modules**
+
+| File                       | Responsibility                                              |
+| -------------------------- | ----------------------------------------------------------- |
+| `configurable-rules.js`    | Constants (`BLACK='b'`, `WHITE='w'`), initial 15x15 board, move validation, win detection, notation |
+| `board.js`                 | `BoardRenderer` — canvas drawing, input coordinate mapping |
+| `audio.js`                 | `sounds` singleton (move/win)                               |
+| `strings.js`               | `STRINGS` + `formatGomokuString`                            |
+| `chat.js`                  | `ChatPanel` and `SpectatorList` classes (gomoku-rooms paths) |
+
+**Online infrastructure**
+
+| File                       | Responsibility                                              |
+| -------------------------- | ----------------------------------------------------------- |
+| `online-context.js`        | Single Firebase app/db, shared mutable `session`, timing constants |
+| `online-identity.js`       | Username encoding/claim/release, presence updates           |
+| `online-room-list.js`      | Realtime room list, stale-room cleanup, `createNewRoom()`   |
+| `online-rooms.js`          | Room view, seat join/leave, heartbeat, match reset          |
+| `online-navigation.js`     | `navigate`, `goToRoomView`, `goToOnlineLobby`               |
+| `firebase-normalizers.js`  | Rebuild arrays from Firebase sparse objects                 |
+
+Key shared state (`online-context.js`):
+
+```js
+export const session = {
+  username, userId, roomId, role, tabActive,
+  spectatorEntryActive, spectatorJoinedAt, roomUnsubscribe
+};
+```
+
+Timing constants (`ONLINE_WINDOW_MS`, `PRESENCE_RETENTION_MS`,
+`ROOM_OWNER_GRACE_MS`, `ROOM_CREATE_GRACE_MS`, `ROOM_STALE_MS`) control presence,
+room retention and stale-room cleanup. Do not hardcode new magic timeouts; extend
+or reuse these constants.
+
+**Firebase data paths**
+
+Gomoku uses a separate database tree to avoid conflicts with Chinese Chess:
+- `gomoku-rooms/{roomId}` — room metadata (players, status, spectators)
+- `gomoku-rooms/{roomId}/gameState` — board, turn, history, moves, result
+- `gomoku-rooms/{roomId}/chat` — shared chat messages
+- `gomoku-rooms/{roomId}/spectators` — spectator presence
+- `gomoku-rooms/{roomId}/request` — undo/restart/draw requests
 
 ---
 
@@ -265,7 +336,12 @@ Follow these rules unless the user explicitly instructs otherwise.
    TypeScript, React, etc. unless the user explicitly asks.
 5. **Do not add third-party dependencies** by default. The only CDN dependency is
    Firebase 10.8, already used by the online modules.
-6. After editing, **verify the affected flow** manually (see 6.11). There is no
+6. **Update `STRUCTURES.md` when structural changes are made.** If you add/remove
+   files, change module boundaries, modify the directory tree, add new views,
+   change Firebase data shapes, or alter controller lifecycles, update the
+   corresponding sections in this document. **Do not delete large proportions of
+   existing content** — only amend the relevant parts.
+7. After editing, **verify the affected flow** manually (see 6.11). There is no
    automated test suite.
 
 ### 6.2 ES modules and imports
@@ -387,8 +463,10 @@ the affected path:
 5. Chinese Chess online: lobby identity modal, create/join room, seating,
    spectator mode, chat, move sync between two tabs, leave/reset.
 6. Gomoku local: moves, win detection, undo, restart, move record, copy.
-7. Navigating in/out repeatedly does **not** duplicate moves or leak listeners.
-8. No new console errors; responsive layout still works on a narrow viewport.
+7. Gomoku online: lobby identity modal, create/join room, seating,
+   spectator mode, chat, move sync between two tabs, leave/reset, undo/restart/draw requests.
+8. Navigating in/out repeatedly does **not** duplicate moves or leak listeners.
+9. No new console errors; responsive layout still works on a narrow viewport.
 
 ### 6.12 Git and secrets
 
@@ -422,6 +500,8 @@ the affected path:
 | Change online identity/presence | `online-identity.js`, `online-context.js` |
 | Change chat UI | `chinese-chess/chat.js` + `css/chat.css` |
 | Change Gomoku rules/board size | `gomoku/configurable-rules.js` |
+| Change Gomoku online room behavior | `gomoku/online-rooms.js`, `gomoku/online-room-list.js`, `gomoku/online-context.js` timing |
+| Change Gomoku chat UI | `gomoku/chat.js` + `css/chat.css` |
 | Change global layout/buttons | `css/base.css` |
 | Change small-screen layout | `css/mobile.css` |
 | Rebuild the offline bundle | Regenerate `boardgames-offline-embed.txt` (do not hand-edit) |

@@ -4,7 +4,7 @@
 
 export const STRINGS = {
   turn: {
-    black: '黑方先行',
+    black: '黑方走棋',
     white: '白方走棋',
   },
   gameOver: {

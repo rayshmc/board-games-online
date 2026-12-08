@@ -79,20 +79,20 @@ canvas {
 /* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋) and special action buttons.
    min-height + centred layout gives comfortable tap targets on phones while the
    type scale keeps growing on desktops. */
-.btn-danger {
+.btn.btn-danger {
   background-color: #c62828;
   min-height: 54px;
   font-size: 1.05rem;
 }
-.btn-danger:hover {
+.btn.btn-danger:hover {
   background-color: #b71c1c;
 }
-.btn-warn {
+.btn.btn-warn {
   background-color: #f57c00;
   min-height: 54px;
   font-size: 1.05rem;
 }
-.btn-warn:hover {
+.btn.btn-warn:hover {
   background-color: #e65100;
 }
 .request-actions {
@@ -207,6 +207,35 @@ body.online-chess #btn-surrender:active:not(:disabled) {
 #btn-flip-toggle.active:hover:not(:disabled),
 #btn-flip-toggle.active:active:not(:disabled) {
   background-color: #1b5e20;
+}
+
+/* ONLINE Gomoku mode: style the request buttons (restart/surrender/draw)
+   with distinct colours so they read differently from local mode. */
+body.online-gomoku #btn-gomoku-restart {
+  background-color: #1565c0;
+  border: 1px solid #0d47a1;
+}
+body.online-gomoku #btn-gomoku-restart:hover:not(:disabled),
+body.online-gomoku #btn-gomoku-restart:active:not(:disabled) {
+  background-color: #0d47a1;
+}
+
+body.online-gomoku #btn-surrender {
+  background-color: #8e0000;
+  border: 1px solid #5c0000;
+}
+body.online-gomoku #btn-surrender:hover:not(:disabled),
+body.online-gomoku #btn-surrender:active:not(:disabled) {
+  background-color: #6b0000;
+}
+
+body.online-gomoku #btn-draw {
+  background-color: #f57c00;
+  border: 1px solid #e65100;
+}
+body.online-gomoku #btn-draw:hover:not(:disabled),
+body.online-gomoku #btn-draw:active:not(:disabled) {
+  background-color: #e65100;
 }
 
 
