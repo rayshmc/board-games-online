@@ -1,0 +1,4670 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2b3a2a">
+  <meta name="description" content="棋類離線遊戲：中國象棋與五子棋，支援單機雙人、人機對戰。">
+  <title>棋類離線大廳</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♟</text></svg>">
+  <style>
+/* base.css */
+/* #region CELL 1: 全域與基礎樣式 */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: #2b3a2a;
+  color: #ffffff;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.app-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.hidden {
+  display: none !important;
+}
+/* #endregion */
+
+/* #region CELL 2: 導覽列與頂部樣式 */
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  background-color: #1e291d;
+  border-bottom: 1px solid #3b5039;
+}
+
+.logo-area {
+  cursor: pointer;
+}
+
+.btn-secondary {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background-color: #4a6348;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn-secondary:hover {
+  background-color: #3b5039;
+}
+/* #endregion */
+
+/* #region CELL 3: 大廳與模式選單卡片樣式 */
+.view-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.menu-title {
+  text-align: center;
+  margin-bottom: 24px;
+  color: #ffd700;
+  font-size: 1.8rem;
+}
+
+.game-grid, .mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+  width: 100%;
+  max-width: 900px;
+}
+
+.game-card, .mode-card {
+  display: flex;
+  flex-direction: column;
+  background: #3b5039;
+  border: 2px solid #4a6348;
+  border-radius: 12px;
+  padding: 24px;
+  text-align: center;
+  transition: transform 0.2s, border-color 0.2s;
+  cursor: pointer;
+}
+
+.game-card:hover:not(.disabled), .mode-card:hover:not(.disabled) {
+  transform: translateY(-4px);
+  border-color: #ffd700;
+}
+
+.game-card.disabled, .mode-card.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.card-icon {
+  font-size: 2.2rem;
+  font-weight: bold;
+  margin-bottom: 12px;
+  color: #ffd700;
+}
+
+.game-card h3, .mode-card h3 {
+  font-size: 1.4rem;
+  margin-bottom: 8px;
+}
+
+.game-card p, .mode-card p {
+  font-size: 0.9rem;
+  color: #d1e0d0;
+  margin-bottom: 20px;
+}
+
+/* Pin every card's action button to the bottom so cards with shorter
+   descriptions still line up their buttons with the rest of the row. */
+.game-card > .btn-primary,
+.game-card > .btn-disabled,
+.mode-card > .btn-primary,
+.mode-card > .btn-disabled {
+  margin-top: auto;
+  align-self: center;
+}
+
+.btn-primary {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 6px;
+  background-color: #d32f2f;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn-primary:hover {
+  background-color: #b71c1c;
+}
+
+.btn-disabled {
+  padding: 10px 20px;
+  background-color: #555;
+  color: #aaa;
+  border: none;
+  border-radius: 6px;
+  cursor: not-allowed;
+}
+/* #endregion */
+
+
+/* game.css */
+/* #region CELL 4: 棋盤與對戰介面樣式 */
+.game-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95)));
+  padding: 16px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+/* Prefer dynamic viewport height where supported, so mobile browser toolbars
+   don't push the board past the bottom of the screen. */
+@supports (height: 100dvh) {
+  .game-wrapper {
+    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95)));
+  }
+}
+
+/* ONLINE mode: the wrapper hosts the board (9:10) plus TWO side panels (the
+   move record and the spectator list + chat column), so give it extra width to
+   let the board scale up without squeezing them. */
+body.online-chess .game-wrapper {
+  max-width: max(500px, min(1800px, calc((100vh - 220px) * 0.95 + 600px)));
+  box-sizing: border-box;
+}
+@supports (height: 100dvh) {
+  body.online-chess .game-wrapper {
+    max-width: max(500px, min(1800px, calc((100dvh - 220px) * 0.95 + 600px)));
+  }
+}
+
+.game-header {
+  text-align: center;
+}
+
+.status-bar {
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+
+.turn.red { color: #ff5252; }
+.turn.black { color: #4db6ac; }
+.turn.check { 
+  color: #ff9800; 
+  animation: fadeOutStatus 1.2s forwards; 
+}
+.turn.winner { color: #ffd700; font-size: 1.2rem; }
+
+@keyframes fadeOutStatus {
+  0% { opacity: 1; }
+  60% { opacity: 1; }
+  100% { opacity: 0.4; }
+}
+
+.board-container {
+  width: 100%;
+  aspect-ratio: 9 / 10;
+  background-color: #e2c08d;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 8px;
+}
+
+/* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋) and special action buttons.
+   min-height + centred layout gives comfortable tap targets on phones while the
+   type scale keeps growing on desktops. */
+.btn.btn-danger {
+  background-color: #c62828;
+  min-height: 54px;
+  font-size: 1.05rem;
+}
+.btn.btn-danger:hover {
+  background-color: #b71c1c;
+}
+.btn.btn-warn {
+  background-color: #f57c00;
+  min-height: 54px;
+  font-size: 1.05rem;
+}
+.btn.btn-warn:hover {
+  background-color: #e65100;
+}
+.request-actions {
+  display: flex;
+  gap: 12px;
+}
+.request-actions button {
+  flex: 1;
+  min-height: 50px;
+  font-size: 1.15rem;
+}
+/* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋).
+   min-height + centred layout gives comfortable tap targets on phones while the
+   type scale keeps growing on desktops. */
+.controls {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 12px 8px;
+  border: none;
+  border-radius: 8px;
+  background-color: #4a6348;
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: bold;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+
+.btn:active {
+  background-color: #3b5039;
+}
+
+.btn:disabled {
+  opacity : 0.5;
+  cursor: not-allowed;
+}
+
+/* After a local match ends, the restart button pulses with a golden glow to
+   pull the player's eye toward starting a rematch. Applied/removed by the
+   game controllers via the `restart-attention` class. */
+.btn.restart-attention {
+  background-color: #b8860b;
+  color: #fffbe6;
+  position: relative;
+  z-index: 2;
+  animation: restartAttention 1.2s ease-in-out infinite;
+}
+
+.btn.restart-attention:hover,
+.btn.restart-attention:active {
+  background-color: #9a6f08;
+}
+
+@keyframes restartAttention {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.75), 0 0 10px 2px rgba(255, 215, 0, 0.55);
+  }
+  50% {
+    transform: scale(1.07);
+    box-shadow: 0 0 0 10px rgba(255, 215, 0, 0), 0 0 22px 8px rgba(255, 215, 0, 0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.restart-attention {
+    animation: none;
+    box-shadow: 0 0 0 4px rgba(255, 215, 0, 0.8), 0 0 18px 6px rgba(255, 215, 0, 0.6);
+  }
+}
+
+/* ONLINE mode only: 請求重開 / 認輸投降 get their own colours so they read
+   differently from the neutral green request buttons (悔棋 / 和棋). Scoped to
+   body.online-chess, the class online.js adds while a live online match runs,
+   so local hotseat mode keeps the plain .btn look. The ID selectors outrank
+   .btn / .btn-danger / .btn:active, so no !important is needed. */
+body.online-chess #btn-restart {
+  background-color: #1565c0;
+  border: 1px solid #0d47a1;
+}
+body.online-chess #btn-restart:hover:not(:disabled),
+body.online-chess #btn-restart:active:not(:disabled) {
+  background-color: #0d47a1;
+}
+
+body.online-chess #btn-surrender {
+  background-color: #8e0000;
+  border: 1px solid #5c0000;
+}
+body.online-chess #btn-surrender:hover:not(:disabled),
+body.online-chess #btn-surrender:active:not(:disabled) {
+  background-color: #6b0000;
+}
+
+/* Flip toggle button */
+#btn-flip-toggle.active {
+  background-color: #2e7d32;
+  border: 1px solid #1b5e20;
+}
+#btn-flip-toggle.active:hover:not(:disabled),
+#btn-flip-toggle.active:active:not(:disabled) {
+  background-color: #1b5e20;
+}
+
+/* ONLINE Gomoku mode: style the request buttons (restart/surrender/draw)
+   with distinct colours so they read differently from local mode. */
+body.online-gomoku #btn-gomoku-restart {
+  background-color: #1565c0;
+  border: 1px solid #0d47a1;
+}
+body.online-gomoku #btn-gomoku-restart:hover:not(:disabled),
+body.online-gomoku #btn-gomoku-restart:active:not(:disabled) {
+  background-color: #0d47a1;
+}
+
+body.online-gomoku #btn-surrender-gomoku {
+  background-color: #8e0000;
+  border: 1px solid #5c0000;
+}
+body.online-gomoku #btn-surrender-gomoku:hover:not(:disabled),
+body.online-gomoku #btn-surrender-gomoku:active:not(:disabled) {
+  background-color: #6b0000;
+}
+
+body.online-gomoku #btn-draw-gomoku {
+  background-color: #f57c00;
+  border: 1px solid #e65100;
+}
+body.online-gomoku #btn-draw-gomoku:hover:not(:disabled),
+body.online-gomoku #btn-draw-gomoku:active:not(:disabled) {
+  background-color: #e65100;
+}
+
+
+/* Medium screens (tablets / small laptops): grow the surrounding UI a bit so
+   labels and buttons don't look tiny next to a bigger board. */
+@media (min-width: 768px) {
+  .status-bar { font-size: 1.3rem; }
+  .btn {
+    min-height: 54px;
+    font-size: 1.12rem;
+  }
+}
+
+/* Large screens: grow the surrounding UI along with the board. */
+@media (min-width: 1100px) {
+  .game-wrapper { gap: 14px; }
+  .status-bar { font-size: 1.4rem; }
+  .turn.winner { font-size: 1.55rem; }
+  .player-name-bar { font-size: 1.15rem; }
+  .controls { gap: 16px; }
+  .btn {
+    min-height: 60px;
+    font-size: 1.2rem;
+    letter-spacing: 0.02em;
+  }
+}
+/* #endregion */
+
+
+/* online.css - keep only offline relevant parts */
+/* #region CELL 5: 線上大廳、房間列表與對局室排版樣式 */
+.online-lobby-wrapper {
+  width: 100%;
+  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: #3b5039;
+  padding: 24px;
+  border-radius: 12px;
+  border: 2px solid #4a6348;
+}
+
+.lobby-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #4a6348;
+  padding-bottom: 12px;
+}
+
+.lobby-header h2 {
+  font-size: 1.4rem;
+}
+
+.user-info-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 1.05rem;
+}
+
+.lobby-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.room-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-browser h3 {
+  font-size: 1.25rem;
+}
+
+.room-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: #2b3a2a;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.room-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #3b5039;
+  padding: 14px;
+  border-radius: 6px;
+  border: 1px solid #4a6348;
+}
+
+.room-item strong {
+  font-size: 1.15rem;
+}
+
+/* The room list is built via innerHTML with an inline 0.85rem meta line; bump
+   it up for readability on larger screens. */
+.room-item > div > div {
+  font-size: 0.95rem !important;
+  margin-top: 4px;
+}
+
+/* 對局室玩家 Slots 與間距優化 */
+.room-players-info {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 28px 16px;
+  background: #2b3a2a;
+  border-radius: 8px;
+  gap: 16px;
+}
+
+.player-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 130px;
+}
+
+.player-slot h4 {
+  font-size: 1.2rem;
+  color: #ffd700;
+}
+
+.player-slot p {
+  font-size: 1.2rem;
+  font-weight: bold;
+  word-break: break-all;
+  text-align: center;
+}
+
+/* Seat buttons ("選擇紅方" / "選擇黑方"). Previously styled via inline styles;
+   give them a real tap target so they're usable on phones. */
+.seat-btn {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 1rem;
+}
+
+.opponent-status {
+  font-size: 0.95rem;
+  padding: 5px 12px;
+  border-radius: 4px;
+  margin-top: 4px;
+  display: inline-block;
+}
+.opponent-status.online { background: #2e7d32; color: #fff; }
+.opponent-status.offline { background: #c62828; color: #fff; }
+
+.room-vs {
+  display: flex;
+  align-items: center;
+  font-weight: bold;
+  font-size: 1.1rem;
+  color: #ffd700;
+}
+
+.room-status-row {
+  text-align: center;
+  margin-top: 16px;
+}
+
+#room-status-tip {
+  font-size: 1.1rem;
+  color: #ffd700;
+  font-weight: bold;
+}
+
+/* Current user is not seated: make "you are only watching" unmistakable. */
+.spectator-notice {
+  margin-top: 8px;
+  font-size: 1rem;
+  font-weight: bold;
+  color: #9fd6ff;
+  background: rgba(21, 101, 192, 0.25);
+  border: 1px solid #1565c0;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+/* Spectator list panel inside the room view. */
+.spectator-panel {
+  margin-top: 16px;
+  background: #2b3a2a;
+  border: 1px solid #4a6348;
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.spectator-panel-title {
+  font-size: 1.05rem;
+  font-weight: bold;
+  color: #ffd700;
+  margin-bottom: 10px;
+}
+
+.spectator-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 8px;
+  margin-left: 4px;
+  border-radius: 10px;
+  background: #1565c0;
+  color: #fff;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.spectator-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 1rem;
+  color: #d1e0d0;
+}
+
+.spectator-empty {
+  color: #9aa79a;
+}
+
+.spectator-chip {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #3b5039;
+  border: 1px solid #4a6348;
+  color: #eaf3ea;
+  font-weight: bold;
+}
+
+.spectator-chip.me {
+  border-color: #ffd700;
+  color: #ffd700;
+}
+
+/* Banner shown over the online board so spectators know they cannot act. */
+.spectator-banner {
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: rgba(21, 101, 192, 0.3);
+  border: 1px solid #1565c0;
+  color: #cfe6ff;
+  font-size: 1rem;
+  font-weight: bold;
+  text-align: center;
+}
+.spectator-banner.hidden {
+  display: none;
+}
+
+/* 彈窗樣式 */
+.modal {
+  position: fixed;
+  top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: #3b5039;
+  padding: 26px;
+  border-radius: 12px;
+  border: 2px solid #ffd700;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 90%;
+  max-width: 420px;
+  text-align: center;
+}
+
+.modal-content h3 {
+  font-size: 1.35rem;
+}
+
+.modal-content p {
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.modal-content input {
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid #4a6348;
+  background: #2b3a2a;
+  color: #fff;
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+/* The 悔棋 / 重開 / 和棋 request prompt: give the accept/decline buttons a
+   large, unambiguous tap target. */
+#request-modal .modal-content {
+  max-width: 440px;
+}
+
+#request-modal .modal-content button {
+  min-height: 52px;
+  font-size: 1.15rem;
+}
+
+#request-modal .request-actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* 人機對戰難度選擇彈窗 (local PvE) */
+#ai-difficulty-modal .modal-content {
+  max-width: 460px;
+}
+
+.difficulty-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.difficulty-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 2px solid #4a6348;
+  border-radius: 10px;
+  background: #2b3a2a;
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.difficulty-btn:hover,
+.difficulty-btn:focus-visible {
+  background: #37503a;
+  border-color: #ffd700;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.difficulty-btn strong {
+  font-size: 1.15rem;
+  color: #ffd700;
+}
+
+.difficulty-btn span {
+  font-size: 0.9rem;
+  color: #cfe3cf;
+}
+
+.error-msg {
+  color: #ff5252;
+  font-size: 0.9rem;
+}
+/* #endregion */
+
+/* #region CELL 6: 線上玩家人數標籤樣式 */
+.online-badge {
+  background-color: #2e7d32;
+  color: #ffffff;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-weight: bold;
+}
+/* #endregion */
+
+/* #region CELL 7: 非阻斷式提示 (Toast) 樣式 */
+.game-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%) translateY(16px);
+  background: rgba(33, 33, 33, 0.94);
+  color: #ffd700;
+  border: 1px solid #ffd700;
+  border-radius: 8px;
+    padding: 12px 20px;
+  font-size: 1rem;
+  font-weight: bold;
+  max-width: 86vw;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  z-index: 1200;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.game-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+/* #endregion */
+
+
+/* chat.css - keep only offline relevant parts */
+/* #region CELL 10: 聊天室 (房內單一頻道) 與對局中旁觀名單 */
+.chat-mount {
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+}
+
+/* ONE channel for the whole room, so the header is a plain title bar. */
+.chat-title {
+  padding: 9px 12px;
+  background: rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid #5c4033;
+  color: #ffd700;
+  font-size: 1rem;
+  font-weight: bold;
+}
+
+/* 紅 / 黑 / 觀 badge in front of each sender's name. */
+.chat-role {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+.chat-role.red {
+  background: rgba(211, 47, 47, 0.35);
+  color: #ff8a80;
+}
+
+.chat-role.black {
+  background: rgba(77, 182, 172, 0.28);
+  color: #80cbc4;
+}
+
+.chat-role.spectator {
+  background: rgba(255, 255, 255, 0.12);
+  color: #cfd8cf;
+}
+
+/* Chat text must stay selectable even though the global reset disables it. */
+.chat-messages {
+  flex: 1 1 auto;
+  min-height: 110px;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #eaf3ea;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-msg {
+  word-break: break-word;
+}
+
+.chat-msg .chat-author {
+  margin-right: 6px;
+  font-weight: bold;
+  color: #ffd700;
+}
+
+.chat-msg.me .chat-author {
+  color: #9fd6ff;
+}
+
+.chat-msg .chat-time {
+  margin-left: 6px;
+  font-size: 0.75rem;
+  color: #8a9a8a;
+}
+
+.chat-empty {
+  color: #9aa79a;
+  text-align: center;
+  margin: auto 0;
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid #5c4033;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #4a6348;
+  border-radius: 6px;
+  background: #2b3a2a;
+  color: #fff;
+  font-size: 0.95rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-send {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #d32f2f;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.chat-send:hover {
+  background: #b71c1c;
+}
+
+.chat-hint {
+  padding: 4px 10px 8px;
+  font-size: 0.78rem;
+  color: #9aa79a;
+  text-align: center;
+}
+
+/* Room view (對局桌) gives the chat a fixed, comfortable height. */
+.online-lobby-wrapper .chat-panel {
+  max-height: 340px;
+}
+
+/* Live board: right-hand column holding the spectator list + chat. */
+.online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
+}
+
+.online-side-column.hidden {
+  display: none;
+}
+
+.live-spectator-panel {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.side-panel-title {
+  margin-bottom: 8px;
+  font-size: 1rem;
+  font-weight: bold;
+  color: #ffd700;
+}
+
+.online-side-column .spectator-list {
+  max-height: 92px;
+  overflow-y: auto;
+  font-size: 0.95rem;
+}
+
+.online-side-column .chat-panel {
+  flex: 1 1 auto;
+}
+
+
+
+
+
+
+
+
+@media (max-width: 1100px) {
+  .online-side-column {
+    flex: 0 0 210px;
+  }
+  .chat-title {
+    font-size: 0.95rem;
+  }
+}
+
+/* Narrow screens: drop the side column below the board and let it breathe. */
+@media (max-width: 900px) {
+  .board-and-record {
+    flex-wrap: wrap;
+  }
+  .online-side-column {
+    flex: 1 1 100%;
+    max-height: none;
+  }
+  .chat-messages {
+    max-height: 26vh;
+  }
+}
+
+/* Local mode (no side panels): let the board be centered by the flex container */
+body:not(.online-chess) .board-and-record {
+  justify-content: center;
+}
+
+/* #endregion */
+
+
+/* mobile.css */
+/* #region CELL 9: 小螢幕 (手機) 相容性調整 */
+/* Compact chrome on small phones so the scaled-up board + request buttons
+   still fit without horizontal scrolling, while keeping >=44px tap targets. */
+@media (max-width: 480px) {
+  .app-header { padding: 10px 14px; }
+  .logo-area h2 { font-size: 1.1rem; }
+  .btn-secondary { padding: 8px 14px; font-size: 0.95rem; }
+  .view-section { padding: 12px; }
+  .game-wrapper { padding: 8px; gap: 10px; }
+  .online-lobby-wrapper { padding: 16px; }
+  .room-players-info { padding: 20px 10px; gap: 10px; }
+  .player-slot { min-width: 0; flex: 1; }
+  .room-item { flex-direction: column; align-items: stretch; }
+  .room-item button { width: 100%; min-height: 46px; }
+  .modal-content { padding: 20px; }
+
+  /* Four request buttons in one row are cramped on a phone — use a 2x2 grid. */
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .btn { min-height: 50px; font-size: 1rem; }
+}
+/* #endregion */
+
+
+/* record.css */
+/* #region CELL 8: 線上對局玩家名稱列與棋譜記錄 */
+.player-name-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-weight: bold;
+  font-size: 1.1rem;
+}
+.player-name-bar.hidden { display: none; }
+.player-name-bar .pname {
+  padding: 4px 14px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.player-name-bar .red-side { color: #ff5252; }
+.player-name-bar .black-side { color: #4db6ac; }
+.player-name-bar .white-side { color: #f0f0f0; }
+.player-name-bar .vs { color: #ffd700; }
+.player-name-bar .pname.me {
+  outline: 2px solid #ffd700;
+}
+.player-name-bar .pname.me::after {
+  content: '（你）';
+  font-size: 0.85rem;
+  color: #ffd700;
+}
+
+/* Whose turn is it? The gold outline above only marks which side is "you", so
+   the side that is ON MOVE additionally gets a "▶" marker plus a pulsing glow
+   in its own colour. An inset ring is used (not an outline) so it never fights
+   the gold "you" outline when the same side is both yours and on move. */
+.player-name-bar .pname.turn-active {
+  animation: turnPulse 1.5s ease-in-out infinite;
+}
+.player-name-bar .pname.turn-active::before {
+  content: '▶';
+  margin-right: 6px;
+  font-size: 0.9em;
+  color: #ffd700;
+}
+.player-name-bar .red-side.turn-active {
+  background: rgba(211, 47, 47, 0.45);
+  box-shadow: 0 0 14px rgba(255, 82, 82, 0.8), inset 0 0 0 2px #ff5252;
+}
+.player-name-bar .black-side.turn-active {
+  background: rgba(77, 182, 172, 0.3);
+  box-shadow: 0 0 14px rgba(77, 182, 172, 0.85), inset 0 0 0 2px #4db6ac;
+}
+.player-name-bar .white-side.turn-active {
+  background: rgba(240, 240, 240, 0.4);
+  box-shadow: 0 0 14px rgba(240, 240, 240, 0.8), inset 0 0 0 2px #e0e0e0;
+}
+
+@keyframes turnPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-name-bar .pname.turn-active { animation: none; }
+}
+
+.board-and-record {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+.board-and-record .board-container {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  order: 2;
+}
+
+/* Move-record side panel (LEFT) */
+.move-record-panel {
+  flex: 0 0 200px;
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+  overflow: hidden;
+  order: 1;
+}
+
+/* Live board: right-hand column holding the spectator list + chat. */
+.online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
+}
+.move-record-title {
+  padding: 10px;
+  font-weight: bold;
+  color: #ffd700;
+  background: rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid #5c4033;
+  text-align: center;
+  font-size: 1.05rem;
+}
+.move-record-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  font-family: "Kaiti SC", "KaiTi", monospace;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: #eee;
+}
+.move-record-list .mv-row {
+  display: grid;
+  grid-template-columns: 2.4em 1fr 1fr;
+  gap: 6px;
+  white-space: nowrap;
+}
+.move-record-list .mv-no { color: #999; }
+.move-record-list .mv-red { color: #ff8a80; }
+.move-record-list .mv-black { color: #80cbc4; }
+.move-record-list .mv-white { color: #f0f0f0; }
+
+/* Copy button inside the move record panel header. */
+.btn-copy-moves {
+  margin-left: 12px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  background-color: #4a6348;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+  vertical-align: middle;
+}
+.btn-copy-moves:hover {
+  background-color: #3b5039;
+}
+.btn-copy-moves:active {
+  background-color: #2e4a2e;
+}
+
+/* Tablets / desktops: widen the record panel alongside the larger board. */
+@media (min-width: 1100px) {
+  .move-record-panel { flex: 0 0 220px; max-height: 70vh; }
+  .move-record-title { font-size: 1.15rem; }
+  .move-record-list { font-size: 1.15rem; }
+  .online-side-column { order: 3; }
+}
+
+/* Narrow screens: stack the record panel UNDER the board full-width. */
+@media (max-width: 720px) {
+  .board-and-record { flex-direction: column; align-items: center; }
+  .move-record-panel {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 24vh;
+  }
+  .move-record-list { font-size: 1rem; }
+}
+/* #endregion */
+
+
+/* gomoku.css - keep only offline relevant parts */
+/* #region CELL 10: 五子棋 UI 佈局與回合指示器樣式 */
+/* Gomoku header sits vertically above the board container, with status bar centered.
+   Matches Chinese Chess layout: width scales with viewport, extra width in online mode. */
+#view-gomoku .gomoku-game-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: max(520px, min(1600px, calc(100vh - 200px)));
+  padding: 16px;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+@supports (height: 100dvh) {
+  #view-gomoku .gomoku-game-wrapper {
+    max-width: max(520px, min(1600px, calc(100dvh - 200px)));
+  }
+}
+
+/* ONLINE mode: extra width for the two side panels (move record + spectator/chat).
+   The +512px keeps the board itself the same size as in local mode (200 + 280 +
+   two 16px gaps + the wrapper's 32px padding); the extra 52px of height reserve
+   covers the online player-name bar so the controls stay above the fold.
+   Higher specificity (ID + class) guarantees it overrides the base
+   #view-gomoku .gomoku-game-wrapper rule. */
+#view-gomoku.body-online-gomoku .gomoku-game-wrapper,
+
+@supports (height: 100dvh) {
+  #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
+  
+}
+
+/* Gomoku uses a square board, unlike the 9:10 Chinese chess board. */
+.gomoku-board-container {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  min-height: 400px; /* Ensure minimum board size on large screens */
+}
+
+/* Use the shared flex layout from record.css for board-and-record:
+   order 1: move-record-panel (left)
+   order 2: board-container (center)
+   order 3: online-side-column (right) */
+#view-gomoku .board-and-record {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  /* Stretch to fill wrapper width despite align-items: center on parent */
+  align-self: stretch;
+}
+
+#view-gomoku .board-and-record .board-container {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  order: 2;
+}
+
+/* Move-record side panel (LEFT) */
+#view-gomoku .move-record-panel {
+  flex: 0 0 200px;
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #5c4033;
+  border-radius: 8px;
+  overflow: hidden;
+  order: 1;
+}
+
+/* Live board: right-hand column holding the spectator list + chat. */
+#view-gomoku .online-side-column {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 62vh;
+  order: 3;
+}
+
+/* Not enough room beside the board: stack the record panel below it instead. */
+@media (max-width: 1100px) {
+  #view-gomoku .board-and-record {
+    flex-wrap: wrap;
+  }
+  #view-gomoku .move-record-panel {
+    flex: 1 1 100%;
+    max-width: min(100%, 480px);
+    max-height: 24vh;
+    order: 3;
+  }
+  #view-gomoku .online-side-column {
+    flex: 1 1 100%;
+    max-height: none;
+    order: 4;
+  }
+}
+
+/* Narrow screens: drop side column below board */
+@media (max-width: 900px) {
+  #view-gomoku .board-and-record {
+    flex-wrap: wrap;
+  }
+  #view-gomoku .online-side-column {
+    flex: 1 1 100%;
+    max-height: none;
+  }
+}
+
+/* Header above the board, centered. */
+#view-gomoku .game-header {
+  text-align: center;
+  width: 100%;
+}
+
+/* Turn indicator - match Chinese Chess style: simple colored text, no background boxes */
+#view-gomoku .status-bar {
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+
+#gomoku-turn-indicator {
+  display: inline-block;
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  transition: color 0.2s ease;
+}
+
+/* Color variations for black/white sides - match Chinese Chess */
+#gomoku-turn-indicator.turn.black {
+  color: #4db6ac;
+}
+
+#gomoku-turn-indicator.turn.white {
+  color: #f0f0f0;
+}
+
+/* Online turn indicator variations - use text color like Chinese Chess */
+#gomoku-turn-indicator.my-turn {
+  color: #4caf50;
+  animation: turnPulse 1.5s ease-in-out infinite;
+}
+
+#gomoku-turn-indicator.opponent-turn {
+  color: #ef5350;
+}
+
+#gomoku-turn-indicator.spectator {
+  color: #42a5f5;
+}
+
+@keyframes turnPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gomoku-turn-indicator.my-turn { animation: none; opacity: 1; }
+}
+
+/* Online Gomoku: player name bar styling (match Chinese Chess) */
+
+
+
+
+
+
+
+
+/* Turn active glow for active player */
+
+
+
+
+
+@media (prefers-reduced-motion: reduce) {
+  
+}
+
+/* #endregion */
+
+/* HIDDEN ONLINE MODES IN OFFLINE EMBED (override) */
+.mode-card[data-mode="online-pvp"]{display:none!important}
+.mode-card[data-mode="gomoku-online-pvp"]{display:none!important}
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div class="logo-area" id="btn-home">
+        <h2>棋類離線大廳</h2>
+      </div>
+      <button id="btn-back-menu" class="btn-secondary hidden">返回</button>
+    </header>
+
+    <!-- Main Menu -->
+    <main id="game-menu" class="view-section">
+      <h2 class="menu-title">請選擇遊戲</h2>
+      <div class="game-grid">
+        <div class="game-card" data-game="chinese-chess">
+          <div class="card-icon">象棋</div>
+          <h3>中國象棋</h3>
+          <p>傳統對弈，單機雙人 / 人機對戰 / 完整規則與音效</p>
+          <button class="btn-primary">進入遊戲</button>
+        </div>
+
+        <div class="game-card" data-game="gomoku">
+          <div class="card-icon">五子</div>
+          <h3>五子棋</h3>
+          <p>黑白對弈，五子連珠，單機雙人對戰</p>
+          <button class="btn-primary">進入遊戲</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Chinese Chess Mode Menu -->
+    <section id="chess-mode-menu" class="view-section hidden">
+      <h2 class="menu-title">選擇中國象棋對戰模式</h2>
+      <div class="mode-grid">
+        <div class="mode-card" data-mode="local-pvp">
+          <h3>本機雙人對弈</h3>
+          <p>同機對戰，輪流執子，棋盤自動旋轉翻轉</p>
+          <button class="btn-primary">開始對戰</button>
+        </div>
+
+        <div class="mode-card" data-mode="local-pve">
+          <h3>人機對戰</h3>
+          <p>挑戰AI對手，難度可調</p>
+          <button class="btn-primary">開始對戰</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gomoku Mode Menu -->
+    <section id="gomoku-mode-menu" class="view-section hidden">
+      <h2 class="menu-title">選擇五子棋對戰模式</h2>
+      <div class="mode-grid">
+        <div class="mode-card" data-mode="gomoku-local-pvp">
+          <h3>本機雙人對弈</h3>
+          <p>同機對戰，黑先白後，五子連珠獲勝</p>
+          <button class="btn-primary">開始對戰</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI Difficulty Modal -->
+    <div id="ai-difficulty-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>人機對戰</h3>
+        <p>請選擇 AI 難度（你執紅先手）</p>
+        <div class="difficulty-grid">
+          <button class="difficulty-btn" data-difficulty="easy">
+            <strong>簡單</strong>
+            <span>隨機應戰，適合初學者</span>
+          </button>
+          <button class="difficulty-btn" data-difficulty="medium">
+            <strong>普通</strong>
+            <span>會計算數步，攻守兼備</span>
+          </button>
+          <button class="difficulty-btn" data-difficulty="hard">
+            <strong>困難</strong>
+            <span>搜尋更深，思考較久</span>
+          </button>
+        </div>
+        <button id="btn-ai-cancel" class="btn-secondary">取消</button>
+      </div>
+    </div>
+
+    <!-- Chinese Chess Game View -->
+    <section id="view-chinese-chess" class="view-section hidden">
+      <div class="game-wrapper">
+        <div class="game-header">
+          <div class="status-bar">
+            <span id="turn-indicator" class="turn red">紅方走棋</span>
+          </div>
+          <div id="player-name-bar" class="player-name-bar hidden">
+            <span id="name-red" class="pname red-side">紅方</span>
+            <span class="pname vs">VS</span>
+            <span id="name-black" class="pname black-side">黑方</span>
+          </div>
+        </div>
+
+        <div class="board-and-record">
+          <div class="board-container">
+            <canvas id="chess-board"></canvas>
+          </div>
+
+          <div id="move-record-panel" class="move-record-panel">
+            <div class="move-record-title">棋譜記錄 <button id="btn-copy-moves" class="btn-copy-moves">複製棋譜</button></div>
+            <div id="move-record-list" class="move-record-list"></div>
+          </div>
+        </div>
+
+        <footer class="controls">
+          <button id="btn-restart" class="btn">重開</button>
+          <button id="btn-undo" class="btn">悔棋</button>
+          <button id="btn-flip-toggle" class="btn" title="切換棋盤自動翻轉">翻轉棋盤: 開</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- Gomoku Game View -->
+    <section id="view-gomoku" class="view-section hidden">
+      <div class="game-wrapper gomoku-game-wrapper">
+        <div class="gomoku-header">
+          <div class="turn-indicator-box black">
+            <span id="gomoku-turn-indicator" class="turn">黑方走棋</span>
+          </div>
+        </div>
+
+        <div id="player-name-bar-gomoku" class="player-name-bar hidden">
+          <span id="name-black-gomoku" class="pname black-side">黑方</span>
+          <span class="pname vs">VS</span>
+          <span id="name-white-gomoku" class="pname white-side">白方</span>
+        </div>
+
+        <div class="board-and-record">
+          <div class="board-container gomoku-board-container">
+            <canvas id="gomoku-board"></canvas>
+          </div>
+
+          <div id="gomoku-move-record-panel" class="move-record-panel">
+            <div class="move-record-title">棋譜記錄 <button id="btn-copy-gomoku-moves" class="btn-copy-moves">複製棋譜</button></div>
+            <div id="gomoku-move-record-list" class="move-record-list"></div>
+          </div>
+        </div>
+
+        <footer class="controls">
+          <button id="btn-gomoku-restart" class="btn">重開</button>
+          <button id="btn-gomoku-undo" class="btn">悔棋</button>
+        </footer>
+      </div>
+    </section>
+  </div>
+
+  <script>
+// ========================================================================
+// ALL JAVASCRIPT INLINED - Offline Only
+// ========================================================================
+
+// --- Shared Toast ---
+function showToast(message, durationMs = 2600) {
+  let host = document.getElementById('game-toast');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'game-toast';
+    host.className = 'game-toast';
+    document.body.appendChild(host);
+  }
+  host.textContent = message;
+  host.classList.add('show');
+  if (showToast._timer) clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => host.classList.remove('show'), durationMs);
+}
+
+// ========================================================================
+// CHINESE CHESS - RULES & BOARD LOGIC
+// ========================================================================
+// #region CELL 1: CONSTANTS & INITIAL BOARD SETUP
+const RED = 'r';
+const BLACK = 'b';
+
+function getInitialBoard() {
+  return [
+    ['b_r', 'b_n', 'b_b', 'b_a', 'b_k', 'b_a', 'b_b', 'b_n', 'b_r'],
+    [ null,  null,  null,  null,  null,  null,  null,  null,  null ],
+    [ null, 'b_c',  null,  null,  null,  null,  null, 'b_c',  null ],
+    ['b_p',  null, 'b_p',  null, 'b_p',  null, 'b_p',  null, 'b_p'],
+    [ null,  null,  null,  null,  null,  null,  null,  null,  null ],
+    // ---------------------- RIVER ----------------------
+    [ null,  null,  null,  null,  null,  null,  null,  null,  null ],
+    ['r_p',  null, 'r_p',  null, 'r_p',  null, 'r_p',  null, 'r_p'],
+    [ null, 'r_c',  null,  null,  null,  null,  null, 'r_c',  null ],
+    [ null,  null,  null,  null,  null,  null,  null,  null,  null ],
+    ['r_r', 'r_n', 'r_b', 'r_a', 'r_k', 'r_a', 'r_b', 'r_n', 'r_r']
+  ];
+}
+// #endregion
+
+// #region CELL 2: BASIC PIECE MOVEMENT VALIDATION
+function isValidMoveBasic(board, fromRow, fromCol, toRow, toCol, turn) {
+  const piece = board[fromRow][fromCol];
+  if (!piece) return false;
+
+  const [color, type] = piece.split('_');
+  if (color !== turn) return false;
+
+  const target = board[toRow][toCol];
+  if (target && target.startsWith(color)) return false;
+
+  const dx = toCol - fromCol;
+  const dy = toRow - fromRow;
+  const absDx = Math.abs(dx);
+  const absDy = Math.abs(dy);
+
+  switch (type) {
+    case 'k':
+      if (!isInPalace(toRow, toCol, color)) return false;
+      return absDx + absDy === 1;
+
+    case 'a':
+      if (!isInPalace(toRow, toCol, color)) return false;
+      return absDx === 1 && absDy === 1;
+
+    case 'b':
+      if (color === RED && toRow < 5) return false;
+      if (color === BLACK && toRow > 4) return false;
+      if (absDx === 2 && absDy === 2) {
+        const eyeRow = fromRow + dy / 2;
+        const eyeCol = fromCol + dx / 2;
+        return !board[eyeRow][eyeCol];
+      }
+      return false;
+
+    case 'n':
+      if ((absDx === 1 && absDy === 2) || (absDx === 2 && absDy === 1)) {
+        const legRow = absDy === 2 ? fromRow + dy / 2 : fromRow;
+        const legCol = absDx === 2 ? fromCol + dx / 2 : fromCol;
+        return !board[legRow][legCol];
+      }
+      return false;
+
+    case 'r':
+      if (dx !== 0 && dy !== 0) return false;
+      return countPiecesBetween(board, fromRow, fromCol, toRow, toCol) === 0;
+
+    case 'c':
+      if (dx !== 0 && dy !== 0) return false;
+      const count = countPiecesBetween(board, fromRow, fromCol, toRow, toCol);
+      return target ? count === 1 : count === 0;
+
+    case 'p':
+      const forward = color === RED ? -1 : 1;
+      if (dy === forward && dx === 0) return true;
+      const crossedRiver = color === RED ? fromRow <= 4 : fromRow >= 5;
+      if (crossedRiver && dy === 0 && absDx === 1) return true;
+      return false;
+  }
+  return false;
+}
+
+function isInPalace(row, col, color) {
+  if (col < 3 || col > 5) return false;
+  return color === RED ? row >= 7 && row <= 9 : row >= 0 && row <= 2;
+}
+
+function countPiecesBetween(board, r1, c1, r2, c2) {
+  let count = 0;
+  const dr = Math.sign(r2 - r1);
+  const dc = Math.sign(c2 - c1);
+  let currR = r1 + dr;
+  let currC = c1 + dc;
+
+  while (currR !== r2 || currC !== c2) {
+    if (board[currR][currC]) count++;
+    currR += dr;
+    currC += dc;
+  }
+  return count;
+}
+// #endregion
+
+// #region CELL 3: CHECK, CHECKMATE & STALEMATE LOGIC
+function isFlyingGeneral(board) {
+  let redK = null, blackK = null;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 3; c <= 5; c++) {
+      if (board[r][c] === 'r_k') redK = { r, c };
+      if (board[r][c] === 'b_k') blackK = { r, c };
+    }
+  }
+  if (redK && blackK && redK.c === blackK.c) {
+    return countPiecesBetween(board, redK.r, redK.c, blackK.r, blackK.c) === 0;
+  }
+  return false;
+}
+
+function findKing(board, color) {
+  const target = `${color}_k`;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 3; c <= 5; c++) {
+      if (board[r][c] === target) return { r, c };
+    }
+  }
+  return null;
+}
+
+function isInCheck(board, color) {
+  const kingPos = findKing(board, color);
+  if (!kingPos) return false;
+
+  const opponentColor = color === RED ? BLACK : RED;
+  if (isFlyingGeneral(board)) return true;
+
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const piece = board[r][c];
+      if (piece && piece.startsWith(opponentColor)) {
+        if (isValidMoveBasic(board, r, c, kingPos.r, kingPos.c, opponentColor)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function isValidMoveStrict(board, fromR, fromC, toR, toC, turn) {
+  if (!isValidMoveBasic(board, fromR, fromC, toR, toC, turn)) return false;
+
+  const tempBoard = board.map(row => [...row]);
+  tempBoard[toR][toC] = tempBoard[fromR][fromC];
+  tempBoard[fromR][fromC] = null;
+
+  if (isInCheck(tempBoard, turn)) return false;
+  return true;
+}
+
+function getAllLegalMoves(board, turn) {
+  const moves = [];
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const piece = board[r][c];
+      if (piece && piece.startsWith(turn)) {
+        for (let tr = 0; tr < 10; tr++) {
+          for (let tc = 0; tc < 9; tc++) {
+            if (isValidMoveStrict(board, r, c, tr, tc, turn)) {
+              moves.push({ from: { row: r, col: c }, to: { row: tr, col: tc } });
+            }
+          }
+        }
+      }
+    }
+  }
+  return moves;
+}
+// #endregion
+
+// Notation
+// #region CELL 1: 中式記譜法 (Traditional Chinese chess notation)
+// Converts a move (board + from/to) into standard Chinese chess notation, e.g.
+//   炮二平五, 馬8進7, 車一進三, 前馬退三.
+//
+// Board coordinates: row 0..9 (row 0 = Black's home rank), col 0..8
+// (col 0 = the left edge as displayed with Black on top).
+//   - Red files are numbered 一..九 from Red's right to left  => file = 9 - col
+//   - Black files are numbered 1..9 from Black's right to left => file = col + 1
+// Movement words are from the mover's own perspective (進 = forward).
+
+const RED_DIGITS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const BLACK_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+// Piece display characters (match the board renderer).
+const NAMES = {
+  r_k: '帥', r_a: '仕', r_b: '相', r_n: '傌', r_r: '俥', r_c: '砲', r_p: '兵',
+  b_k: '將', b_a: '士', b_b: '象', b_n: '馬', b_r: '車', b_c: '炮', b_p: '卒'
+};
+
+function digit(side, n) {
+  const arr = side === 'r' ? RED_DIGITS : BLACK_DIGITS;
+  return arr[n - 1] || String(n);
+}
+
+// File number (1..9) of a column, from the perspective of `side`.
+function fileNum(col, side) {
+  return side === 'r' ? (9 - col) : (col + 1);
+}
+
+// Build the disambiguation prefix (前 / 後 / 中) when two or more pieces of the
+// SAME type and side share the same file. Returns '' when no prefix is needed
+// (in which case the caller includes the starting file number in the name).
+function disambiguation(board, piece, fromRow, fromCol, side) {
+  // Find all same-type pieces of this side on the same column.
+  const rowsSameFile = [];
+  for (let r = 0; r < 10; r++) {
+    if (board[r][fromCol] === piece) rowsSameFile.push(r);
+  }
+  if (rowsSameFile.length < 2) return '';
+
+  rowsSameFile.sort((a, b) => a - b);
+  // "Front" is the piece nearest the opponent: smallest row for Red, largest
+  // row for Black.
+  if (side === 'r') {
+    const frontRow = rowsSameFile[0];
+    const backRow = rowsSameFile[rowsSameFile.length - 1];
+    if (fromRow === frontRow) return '前';
+    if (fromRow === backRow) return '後';
+    return '中';
+  } else {
+    const frontRow = rowsSameFile[rowsSameFile.length - 1];
+    const backRow = rowsSameFile[0];
+    if (fromRow === frontRow) return '前';
+    if (fromRow === backRow) return '後';
+    return '中';
+  }
+}
+
+function moveToNotation(board, from, to) {
+  const piece = board[from.row][from.col];
+  if (!piece) return '';
+  const side = piece[0];       // 'r' or 'b'
+  const type = piece[2];       // 'k','a','b','n','r','c','p'
+  const name = NAMES[piece] || '';
+
+  const dr = to.row - from.row;
+  const dc = to.col - from.col;
+
+  // Direction word.
+  let dirWord;
+  if (dr === 0) {
+    dirWord = '平';
+  } else {
+    const forward = side === 'r' ? (dr < 0) : (dr > 0);
+    dirWord = forward ? '進' : '退';
+  }
+
+  // Trailing number.
+  let tail;
+  const toFile = fileNum(to.col, side);
+  if (dr === 0) {
+    // Horizontal move -> destination file.
+    tail = digit(side, toFile);
+  } else {
+    // Straight-line movers (車/炮/將帥/兵卒) moving vertically report the NUMBER
+    // OF STEPS; everything else reports the destination FILE.
+    const straight = (type === 'r' || type === 'c' || type === 'k' || type === 'p');
+    if (straight && dc === 0) {
+      tail = digit(side, Math.abs(dr));
+    } else {
+      tail = digit(side, toFile);
+    }
+  }
+
+  // Leading part: either "前馬" style (ambiguous file) or "炮二" style.
+  const prefix = disambiguation(board, piece, from.row, from.col, side);
+  const head = prefix
+    ? (prefix + name)
+    : (name + digit(side, fileNum(from.col, side)));
+
+  return head + dirWord + tail;
+}
+// #endregion
+
+
+// Board Renderer
+// #region CELL 1: 字體對應與渲染器初始化
+const CHAR_MAP = {
+  'r_k': '帥', 'r_a': '仕', 'r_b': '相', 'r_n': '傌', 'r_r': '俥', 'r_c': '砲', 'r_p': '兵',
+  'b_k': '將', 'b_a': '士', 'b_b': '象', 'b_n': '馬', 'b_r': '車', 'b_c': '炮', 'b_p': '卒'
+};
+
+class BoardRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.padding = 0;
+    this.cellSize = 0;
+    this.lastBoard = null;
+    this.lastOpts = null;
+
+    // Keep the canvas correctly sized even if it was laid out while hidden
+    // (e.g. an online game view that is only un-hidden right before init).
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      this._ro = new ResizeObserver(() => this._redrawLast());
+      this._ro.observe(canvas.parentElement);
+    }
+  }
+
+  _redrawLast() {
+    if (!this.lastBoard) return;
+    this.resize();
+    this.draw(
+      this.lastBoard,
+      this.lastOpts.selected,
+      this.lastOpts.lastMove,
+      this.lastOpts.checkingKingPos,
+      this.lastOpts.overlayText,
+            this.lastOpts.overlayAlpha,
+      this.lastOpts.isGameOver,
+      this.lastOpts.isFlipped
+    );
+  }
+
+  // Release the ResizeObserver so a discarded renderer (e.g. the previous
+  // controller after switching between local and online play) stops redrawing
+  // the shared canvas.
+  destroy() {
+    if (this._ro) {
+      this._ro.disconnect();
+      this._ro = null;
+    }
+    this.lastBoard = null;
+    this.lastOpts = null;
+  }
+
+  resize() {
+    const parent = this.canvas.parentElement;
+    let width = parent ? parent.getBoundingClientRect().width : 0;
+    // Fall back to an explicit width if the container has not been laid out yet.
+    if (!width) {
+      width = this.canvas.clientWidth || 0;
+    }
+    // Last resort: if the container is hidden/unmeasured (0), use a sane
+    // default so the board is never blank/collapsed. A ResizeObserver tick
+    // will correct the size once the element gets real dimensions.
+    let usedFallback = false;
+    if (!width) {
+      width = 360;
+      usedFallback = true;
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const height = width * (10 / 9);
+
+    // Reset any previous transform before applying DPR scale, otherwise
+    // repeated resize() calls (invoked every render) compound the scale.
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.ctx.scale(dpr, dpr);
+
+    this.cssWidth = width;
+    this.cssHeight = height;
+    this.padding = width * 0.08;
+    this.cellSize = (width - this.padding * 2) / 8;
+    return !usedFallback;
+  }
+
+  // 支援根據當前執子方自動旋轉棋盤座標
+  getCoords(row, col, isFlipped) {
+    const actualRow = isFlipped ? 9 - row : row;
+    const actualCol = isFlipped ? 8 - col : col;
+    return {
+      x: this.padding + actualCol * this.cellSize,
+      y: this.padding + actualRow * this.cellSize
+    };
+  }
+
+  getCellFromPoint(x, y, isFlipped) {
+    const col = Math.round((x - this.padding) / this.cellSize);
+    const row = Math.round((y - this.padding) / this.cellSize);
+    if (row >= 0 && row < 10 && col >= 0 && col < 9) {
+      return {
+        row: isFlipped ? 9 - row : row,
+        col: isFlipped ? 8 - col : col
+      };
+    }
+    return null;
+  }
+// #endregion
+
+// #region CELL 2: 繪製調度與高亮顯示
+    draw(board, selected, lastMove, checkingKingPos = null, overlayText = null, overlayAlpha = 0, isGameOver = false, isFlipped = false) {
+    // Remember the latest state so a later ResizeObserver tick can redraw it.
+    this.lastBoard = board;
+    this.lastOpts = { selected, lastMove, checkingKingPos, overlayText, overlayAlpha, isGameOver, isFlipped };
+
+    const dpr = window.devicePixelRatio || 1;
+    const width = this.canvas.width / dpr;
+    const height = this.canvas.height / dpr;
+
+    if (!width || !height) return; // not laid out yet
+
+    this.ctx.clearRect(0, 0, width, height);
+    this.drawGrid(isFlipped);
+
+        if (lastMove) {
+      // Origin square of the last move. The old half-transparent yellow was
+      // almost invisible on the tan board, so it now uses a contrasting
+      // translucent blue filled circle with a thin dark outline; the
+      // destination keeps the yellow marker.
+      this.highlightCell(
+        lastMove.from,
+        'rgba(41, 182, 246, 0.5)',
+        isFlipped,
+        'rgba(13, 71, 161, 0.9)'
+      );
+      this.highlightCell(lastMove.to, 'rgba(255, 235, 59, 0.5)', isFlipped);
+    }
+
+    if (checkingKingPos) {
+      this.highlightCell(checkingKingPos, 'rgba(244, 67, 54, 0.65)', isFlipped);
+    }
+
+    if (selected) {
+      this.drawSelectionRing(selected, isFlipped);
+    }
+
+    this.drawPieces(board, isFlipped);
+
+    if (overlayText && overlayAlpha > 0) {
+      this.drawOnBoardOverlay(width, height, overlayText, overlayAlpha, isGameOver);
+    }
+  }
+
+      // Fill one intersection. `strokeColor` is optional and draws a thin (dark by
+  // convention) outline around the same circle so it stays visible on tiles of
+  // any colour.
+  highlightCell(cell, color, isFlipped, strokeColor = null) {
+    const { x, y } = this.getCoords(cell.row, cell.col, isFlipped);
+    const radius = this.cellSize * 0.44;
+
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+    this.ctx.fillStyle = color;
+    this.ctx.fill();
+
+    if (strokeColor) {
+      this.ctx.beginPath();
+      this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+      this.ctx.strokeStyle = strokeColor;
+      this.ctx.lineWidth = Math.max(1, this.cellSize * 0.03);
+      this.ctx.stroke();
+    }
+  }
+
+  drawSelectionRing(cell, isFlipped) {
+    const { x, y } = this.getCoords(cell.row, cell.col, isFlipped);
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, this.cellSize * 0.46, 0, Math.PI * 2);
+    this.ctx.strokeStyle = '#4caf50';
+    this.ctx.lineWidth = 4;
+    this.ctx.stroke();
+  }
+// #endregion
+
+// #region CELL 3: 棋盤網格與棋子繪製
+  drawGrid(isFlipped) {
+    const ctx = this.ctx;
+    ctx.strokeStyle = '#5c4033';
+    ctx.lineWidth = 2;
+
+    for (let r = 0; r < 10; r++) {
+      const p1 = this.getCoords(r, 0, isFlipped);
+      const p2 = this.getCoords(r, 8, isFlipped);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+    for (let c = 0; c < 9; c++) {
+      const p1 = this.getCoords(0, c, isFlipped);
+      const p2 = this.getCoords(4, c, isFlipped);
+      const p3 = this.getCoords(5, c, isFlipped);
+      const p4 = this.getCoords(9, c, isFlipped);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+    }
+
+    this.drawLine(0, 3, 2, 5, isFlipped); 
+    this.drawLine(0, 5, 2, 3, isFlipped);
+    this.drawLine(7, 3, 9, 5, isFlipped); 
+    this.drawLine(7, 5, 9, 3, isFlipped);
+
+            ctx.font = `bold ${this.cellSize * 0.45}px sans-serif`;
+    ctx.fillStyle = '#5c4033';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // The river band sits between logical rows 4 and 5. In screen space it is
+    // always centered at row 4.5 regardless of board orientation, so compute
+    // the Y directly (creating fragile flip-dependent offsets caused the text
+    // to be drawn outside the river on the flipped/black board).
+    const riverCenterY = this.padding + 4.5 * this.cellSize;
+    const leftCol = this.getCoords(0, 2, isFlipped);   // x honours horizontal flip
+    const rightCol = this.getCoords(0, 6, isFlipped);
+    ctx.fillText('楚 河', leftCol.x, riverCenterY);
+    ctx.fillText('漢 界', rightCol.x, riverCenterY);
+  }
+
+  drawLine(r1, c1, r2, c2, isFlipped) {
+    const p1 = this.getCoords(r1, c1, isFlipped);
+    const p2 = this.getCoords(r2, c2, isFlipped);
+    this.ctx.beginPath();
+    this.ctx.moveTo(p1.x, p1.y);
+    this.ctx.lineTo(p2.x, p2.y);
+    this.ctx.stroke();
+  }
+
+  drawPieces(board, isFlipped) {
+    const radius = this.cellSize * 0.4;
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 9; c++) {
+        const piece = board[r][c];
+        if (!piece) continue;
+
+        const { x, y } = this.getCoords(r, c, isFlipped);
+        const isRed = piece.startsWith('r');
+
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+        this.ctx.fillStyle = '#fbe9e7';
+        this.ctx.fill();
+        this.ctx.lineWidth = 3;
+        this.ctx.strokeStyle = isRed ? '#d32f2f' : '#212121';
+        this.ctx.stroke();
+
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius * 0.82, 0, Math.PI * 2);
+        this.ctx.lineWidth = 1;
+        this.ctx.stroke();
+
+        this.ctx.font = `bold ${radius * 1.1}px "Kaiti SC", "KaiTi", sans-serif`;
+        this.ctx.fillStyle = isRed ? '#d32f2f' : '#212121';
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText(CHAR_MAP[piece], x, y);
+      }
+    }
+  }
+// #endregion
+
+// #region CELL 4: 彈窗提示覆蓋層繪製
+    drawOnBoardOverlay(width, height, text, alpha, isGameOver = false) {
+    const ctx = this.ctx;
+    ctx.save();
+    
+    if (isGameOver) {
+      const boxWidth = width * 0.72;
+      const boxHeight = this.cellSize * 2.2;
+      const boxX = (width - boxWidth) / 2;
+      const boxY = (height - boxHeight) / 2;
+
+      ctx.fillStyle = `rgba(33, 33, 33, ${0.92 * alpha})`;
+      ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+
+      ctx.strokeStyle = `rgba(255, 215, 0, ${alpha})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+      // Title (e.g. 認輸投降 / 絕殺！). If there is a subtitle, nudge the title
+      // up a little to leave room for it.
+      const hasSubtitle = !!(text.subtitle);
+      const titleY = hasSubtitle ? height / 2 - this.cellSize * 0.42 : height / 2;
+
+      ctx.font = `bold ${this.cellSize * 0.9}px "Kaiti SC", "KaiTi", sans-serif`;
+      ctx.fillStyle = `rgba(255, 215, 0, ${alpha})`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text.title, width / 2, titleY);
+
+      if (hasSubtitle) {
+        ctx.font = `bold ${this.cellSize * 0.5}px "Kaiti SC", "KaiTi", sans-serif`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * alpha})`;
+        ctx.fillText(text.subtitle, width / 2, height / 2 + this.cellSize * 0.42);
+      }
+
+    } else {
+      const bannerHeight = this.cellSize * 1.2;
+      const bannerY = (height - bannerHeight) / 2;
+      
+      ctx.fillStyle = `rgba(211, 47, 47, ${0.85 * alpha})`;
+      ctx.fillRect(0, bannerY, width, bannerHeight);
+
+      ctx.strokeStyle = `rgba(255, 215, 0, ${alpha})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, bannerY, width, bannerHeight);
+
+      ctx.font = `bold ${this.cellSize * 0.75}px "Kaiti SC", "KaiTi", sans-serif`;
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text.title, width / 2, height / 2);
+    }
+
+    ctx.restore();
+  }
+}
+// #endregion
+
+// Audio
+// #region CELL 1: WEB AUDIO SYNTHESIZER FOR SOUND EFFECTS
+class SoundEffects {
+  constructor() {
+    this.ctx = null;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioContext();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  // 1. 普通落子聲 (Wood Block Click)
+  playMove() {
+    this.init();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(600, this.ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.08);
+
+    gain.gain.setValueAtTime(0.8, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.08);
+  }
+
+  // 2. 吃子音效 (Capture Impact Sound)
+  playCapture() {
+    this.init();
+    const now = this.ctx.currentTime;
+
+    // 低沉打擊聲
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.12);
+
+    gain.gain.setValueAtTime(0.9, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  // 3. 將軍警示音 (Warning Alarm)
+  playCheck() {
+    this.init();
+    const now = this.ctx.currentTime;
+    
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+
+      gain.gain.setValueAtTime(0.2, now + idx * 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.1 + 0.15);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(now + idx * 0.1);
+      osc.stop(now + idx * 0.1 + 0.15);
+    });
+  }
+
+  // 4. 絕殺/勝負勝利音階 (Victory Fanfare)
+  playWin() {
+    this.init();
+    const now = this.ctx.currentTime;
+    const notes = [440, 554.37, 659.25, 880];
+
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+
+      gain.gain.setValueAtTime(0.3, now + idx * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.12 + 0.3);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(now + idx * 0.12);
+      osc.stop(now + idx * 0.12 + 0.3);
+    });
+  }
+}
+
+const sounds = new SoundEffects();
+// #endregion
+
+// AI
+// #region CELL 1: 常數、棋子價值與難度設定
+// Local "human vs AI" opponent for Chinese Chess (象棋).
+//
+// The search is deliberately self-contained: it has its own move generator and
+// king-safety test so it can work with an in-place make/unmake loop instead of
+// cloning the board for every candidate move. That is what keeps a 3-4 ply
+// search cheap enough to run on the UI thread (the caller still defers it with
+// setTimeout so the "AI 思考中…" status can paint first).
+
+const RED = 'r';
+const BLACK = 'b';
+
+// Centipawn-ish material values. The king is only here for completeness: an
+// actual capture cannot happen (illegal moves are filtered out).
+const PIECE_VALUE = {
+  k: 10000,
+  r: 900,
+  c: 450,
+  n: 400,
+  a: 200,
+  b: 200,
+  p: 100
+};
+
+// A score larger than any positional+material total, used for forced mates.
+const MATE_SCORE = 900000;
+
+// Difficulty presets.
+//   maxDepth – plies searched (iterative deepening starts at 1)
+//   timeMs   – wall-clock budget; if exceeded the previous depth's move is used
+//   noise    – random score jitter, so weaker levels do not repeat one line
+//   random   – "easy" just plays a random legal move (with a capture bias)
+const DIFFICULTY = {
+  easy:   { maxDepth: 2, timeMs: 80,   noise: 90, random: true },
+  medium: { maxDepth: 3, timeMs: 600,  noise: 14, random: false },
+  hard:   { maxDepth: 4, timeMs: 1200, noise: 0,  random: false }
+};
+
+const PALACE_ROWS = { r: [7, 9], b: [0, 2] };
+const KNIGHT_STEPS = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+const ELEPHANT_STEPS = [[-2, -2], [-2, 2], [2, -2], [2, 2]];
+const ORTHO_STEPS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+const DIAG_STEPS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+const opposite = (color) => (color === RED ? BLACK : RED);
+const inside = (row, col) => row >= 0 && row < 10 && col >= 0 && col < 9;
+
+function isInPalace(row, col, color) {
+  if (col < 3 || col > 5) return false;
+  const [r0, r1] = PALACE_ROWS[color];
+  return row >= r0 && row <= r1;
+}
+// #endregion
+
+// #region CELL 2: 盤面評估 (子力 + 位置)
+// Positional bonus for one piece, from that piece's own point of view.
+// Rows/cols are mirrored for black so both sides are scored identically.
+function squareBonus(type, color, row, col) {
+  const r = color === RED ? row : 9 - row;
+  const c = color === RED ? col : 8 - col;
+  const centerDist = Math.abs(c - 4); // 0 = middle file
+
+  switch (type) {
+    case 'p': {
+      // Soldiers are worth more the further they have advanced, and get an
+      // extra jump once they have crossed the river (r <= 4 for red).
+      let bonus = (6 - r) * 10 + (4 - centerDist) * 4;
+      if (r <= 4) bonus += 25;
+      return bonus;
+    }
+    case 'n':
+      return (4 - centerDist) * 6 + Math.max(0, 7 - r) * 4;
+    case 'c':
+      return (4 - centerDist) * 5 + Math.max(0, 8 - r) * 3;
+    case 'r':
+      return (4 - centerDist) * 4 + Math.max(0, 8 - r) * 3;
+    default:
+      // Advisors / elephants / king: no positional term (they belong at home).
+      return 0;
+  }
+}
+
+// Board score from `color`'s point of view (positive = good for `color`).
+function evaluateBoard(board, color) {
+  let redScore = 0;
+
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const piece = board[r][c];
+      if (!piece) continue;
+
+      const pieceColor = piece[0];
+      const type = piece[2];
+      const score = (PIECE_VALUE[type] || 0) + squareBonus(type, pieceColor, r, c);
+
+      redScore += pieceColor === RED ? score : -score;
+    }
+  }
+
+  return color === RED ? redScore : -redScore;
+}
+// #endregion
+
+// #region CELL 3: 快速走法產生與將軍偵測
+function makeMove(board, m) {
+  m.captured = board[m.tr][m.tc] || null;
+  board[m.tr][m.tc] = board[m.fr][m.fc];
+  board[m.fr][m.fc] = null;
+}
+
+function unmakeMove(board, m) {
+  board[m.fr][m.fc] = board[m.tr][m.tc];
+  board[m.tr][m.tc] = m.captured || null;
+}
+
+function addMove(board, moves, fr, fc, tr, tc, color) {
+  if (!inside(tr, tc)) return;
+  const target = board[tr][tc];
+  if (target && target[0] === color) return;
+  moves.push({
+    fr,
+    fc,
+    tr,
+    tc,
+    captured: target || null,
+    attacker: board[fr][fc]
+  });
+}
+
+function addKing(board, r, c, color, moves) {
+  for (const [dr, dc] of ORTHO_STEPS) {
+    if (isInPalace(r + dr, c + dc, color)) addMove(board, moves, r, c, r + dr, c + dc, color);
+  }
+}
+
+function addAdvisor(board, r, c, color, moves) {
+  for (const [dr, dc] of DIAG_STEPS) {
+    if (isInPalace(r + dr, c + dc, color)) addMove(board, moves, r, c, r + dr, c + dc, color);
+  }
+}
+
+function addElephant(board, r, c, color, moves) {
+  for (const [dr, dc] of ELEPHANT_STEPS) {
+    const tr = r + dr;
+    const tc = c + dc;
+    if (!inside(tr, tc)) continue;
+    // Elephants may never cross the river.
+    if (color === RED ? tr < 5 : tr > 4) continue;
+    // Blocked "eye": the square between must be empty.
+    if (board[r + dr / 2][c + dc / 2]) continue;
+    addMove(board, moves, r, c, tr, tc, color);
+  }
+}
+
+function addHorse(board, r, c, color, moves) {
+  for (const [dr, dc] of KNIGHT_STEPS) {
+    const tr = r + dr;
+    const tc = c + dc;
+    if (!inside(tr, tc)) continue;
+    // "Hobbling leg": the orthogonal square the horse jumps over must be empty.
+    const legR = r + (Math.abs(dr) === 2 ? Math.sign(dr) : 0);
+    const legC = c + (Math.abs(dc) === 2 ? Math.sign(dc) : 0);
+    if (board[legR][legC]) continue;
+    addMove(board, moves, r, c, tr, tc, color);
+  }
+}
+
+function addRook(board, r, c, color, moves) {
+  for (const [dr, dc] of ORTHO_STEPS) {
+    let tr = r + dr;
+    let tc = c + dc;
+    while (inside(tr, tc)) {
+      const target = board[tr][tc];
+      if (target) {
+        if (target[0] !== color) addMove(board, moves, r, c, tr, tc, color);
+        break;
+      }
+      addMove(board, moves, r, c, tr, tc, color);
+      tr += dr;
+      tc += dc;
+    }
+  }
+}
+
+function addCannon(board, r, c, color, moves) {
+  for (const [dr, dc] of ORTHO_STEPS) {
+    let tr = r + dr;
+    let tc = c + dc;
+    let hasScreen = false;
+
+    while (inside(tr, tc)) {
+      const target = board[tr][tc];
+      if (!hasScreen) {
+        // Cannon moves like a rook while it has not found a screen piece.
+        if (target) {
+          hasScreen = true;
+        } else {
+          addMove(board, moves, r, c, tr, tc, color);
+        }
+      } else if (target) {
+        // After exactly one screen piece, the next piece can be captured.
+        if (target[0] !== color) addMove(board, moves, r, c, tr, tc, color);
+        break;
+      }
+      tr += dr;
+      tc += dc;
+    }
+  }
+}
+
+function addPawn(board, r, c, color, moves) {
+  const forward = color === RED ? -1 : 1;
+  addMove(board, moves, r, c, r + forward, c, color);
+  // Sideways steps only once the soldier has crossed the river.
+  const crossed = color === RED ? r <= 4 : r >= 5;
+  if (crossed) {
+    addMove(board, moves, r, c, r, c - 1, color);
+    addMove(board, moves, r, c, r, c + 1, color);
+  }
+}
+
+function findKing(board, color) {
+  const target = `${color}_k`;
+  const [r0, r1] = PALACE_ROWS[color];
+  for (let r = r0; r <= r1; r++) {
+    for (let c = 3; c <= 5; c++) {
+      if (board[r][c] === target) return { r, c };
+    }
+  }
+  // Fallback (should never be needed): scan the whole board.
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c] === target) return { r, c };
+    }
+  }
+  return null;
+}
+
+// Is `color`'s king attacked right now? Also covers 白臉將 / flying general
+// (two kings facing each other on an open file).
+function isKingAttacked(board, color) {
+  const king = findKing(board, color);
+  if (!king) return true; // king already gone
+  const enemy = opposite(color);
+  const kr = king.r;
+  const kc = king.c;
+
+  // Rook, cannon and flying-general rays.
+  for (const [dr, dc] of ORTHO_STEPS) {
+    let r = kr + dr;
+    let c = kc + dc;
+    let blockers = 0;
+
+    while (inside(r, c)) {
+      const piece = board[r][c];
+      if (piece) {
+        if (blockers === 0) {
+          blockers = 1;
+          if (piece[0] === enemy) {
+            const type = piece[2];
+            if (type === 'r') return true;
+            if (type === 'k' && dc === 0) return true; // flying general
+          }
+        } else {
+          // Second piece on the ray: only a cannon can jump to attack.
+          if (piece[0] === enemy && piece[2] === 'c') return true;
+          break;
+        }
+      }
+      r += dr;
+      c += dc;
+    }
+  }
+
+  // Horse attacks (respecting the hobbling leg).
+  for (const [dr, dc] of KNIGHT_STEPS) {
+    const nr = kr + dr;
+    const nc = kc + dc;
+    if (!inside(nr, nc)) continue;
+    const piece = board[nr][nc];
+    if (!piece || piece[0] !== enemy || piece[2] !== 'n') continue;
+    const legR = nr - (Math.abs(dr) === 2 ? Math.sign(dr) : 0);
+    const legC = nc - (Math.abs(dc) === 2 ? Math.sign(dc) : 0);
+    if (!board[legR][legC]) return true;
+  }
+
+  // Pawn attacks: an enemy soldier one step in front of the king, or beside it
+  // (kings live behind the river, so a soldier standing next to one has
+  // necessarily crossed and may step sideways).
+  const frontRow = kr + (color === RED ? -1 : 1);
+  if (inside(frontRow, kc)) {
+    const p = board[frontRow][kc];
+    if (p && p[0] === enemy && p[2] === 'p') return true;
+  }
+  for (const dc of [-1, 1]) {
+    if (!inside(kr, kc + dc)) continue;
+    const p = board[kr][kc + dc];
+    if (p && p[0] === enemy && p[2] === 'p') return true;
+  }
+
+  return false;
+}
+
+// Generate moves for `color`. With legalOnly=true every move is verified not to
+// leave (or put) our own king in check.
+function generateMoves(board, color, legalOnly = true) {
+  const moves = [];
+
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const piece = board[r][c];
+      if (!piece || piece[0] !== color) continue;
+
+      switch (piece[2]) {
+        case 'k': addKing(board, r, c, color, moves); break;
+        case 'a': addAdvisor(board, r, c, color, moves); break;
+        case 'b': addElephant(board, r, c, color, moves); break;
+        case 'n': addHorse(board, r, c, color, moves); break;
+        case 'r': addRook(board, r, c, color, moves); break;
+        case 'c': addCannon(board, r, c, color, moves); break;
+        case 'p': addPawn(board, r, c, color, moves); break;
+        default: break;
+      }
+    }
+  }
+
+  if (!legalOnly) return moves;
+
+  const legal = [];
+  for (const m of moves) {
+    makeMove(board, m);
+    if (!isKingAttacked(board, color)) legal.push(m);
+    unmakeMove(board, m);
+  }
+  return legal;
+}
+
+// Public helper kept for parity with the rest of the app
+// ({ from: {row,col}, to: {row,col} } objects, never touches the input board).
+function generateLegalMoves(board, color) {
+  const work = board.map((row) => row.slice());
+  return generateMoves(work, color, true).map(toPublicMove);
+}
+// #endregion
+
+// #region CELL 4: 置換表外的 Alpha-Beta 搜尋 (negamax + quiescence)
+function toPublicMove(m) {
+  return {
+    from: { row: m.fr, col: m.fc },
+    to: { row: m.tr, col: m.tc }
+  };
+}
+
+// MVV-LVA style ordering: capturing a big piece with a small one first, which
+// makes alpha-beta cut off far earlier.
+function orderMoves(moves) {
+  moves.sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
+}
+
+function moveOrderScore(m) {
+  if (!m.captured) return 0;
+  const victim = PIECE_VALUE[m.captured[2]] || 0;
+  const attacker = PIECE_VALUE[m.attacker[2]] || 0;
+  return victim * 10 - attacker;
+}
+
+function outOfTime(ctx) {
+  if (ctx.aborted) return true;
+  // Checking the clock on every node is slow; sample it.
+  if ((ctx.nodes++ & 255) === 0 && Date.now() > ctx.deadline) {
+    ctx.aborted = true;
+  }
+  return ctx.aborted;
+}
+
+// Captures-only extension: avoids stopping the search right after a piece was
+// won or lost (classic horizon effect).
+function quiesce(board, color, alpha, beta, ctx, qDepth) {
+  if (outOfTime(ctx)) return 0;
+
+  const standPat = evaluateBoard(board, color);
+  if (qDepth >= 4) return standPat;
+  if (standPat >= beta) return standPat;
+  if (standPat > alpha) alpha = standPat;
+
+  const captures = generateMoves(board, color, true).filter((m) => m.captured);
+  orderMoves(captures);
+
+  for (const m of captures) {
+    makeMove(board, m);
+    const score = -quiesce(board, opposite(color), -beta, -alpha, ctx, qDepth + 1);
+    unmakeMove(board, m);
+    if (ctx.aborted) return 0;
+    if (score >= beta) return score;
+    if (score > alpha) alpha = score;
+  }
+
+  return alpha;
+}
+
+function negamax(board, color, depth, alpha, beta, ply, ctx) {
+  if (outOfTime(ctx)) return 0;
+  if (depth <= 0) return quiesce(board, color, alpha, beta, ctx, 0);
+
+  const moves = generateMoves(board, color, true);
+  if (moves.length === 0) {
+    // In xiangqi a side with no legal move loses, whether it is checkmate (絕殺)
+    // or stalemate (困斃). Prefer faster mates.
+    return -MATE_SCORE + ply;
+  }
+  orderMoves(moves);
+
+  let best = -Infinity;
+  for (const m of moves) {
+    makeMove(board, m);
+    const score = -negamax(board, opposite(color), depth - 1, -beta, -alpha, ply + 1, ctx);
+    unmakeMove(board, m);
+    if (ctx.aborted) return 0;
+
+    if (score > best) best = score;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break; // beta cutoff
+  }
+  return best;
+}
+
+// Exported entry point used by the game controller.
+//   getAIMove(board, color, difficulty) -> { from, to } | null
+function getAIMove(board, color, difficulty = 'medium') {
+  return findBestMove(board, color, difficulty);
+}
+
+function findBestMove(board, color, difficulty = 'medium') {
+  const cfg = DIFFICULTY[difficulty] || DIFFICULTY.medium;
+
+  // Search on a private copy so a bug can never corrupt the live board.
+  const work = board.map((row) => row.slice());
+  const rootMoves = generateMoves(work, color, true);
+  if (rootMoves.length === 0) return null;
+  if (rootMoves.length === 1) return toPublicMove(rootMoves[0]);
+
+  // "Easy" — random move, but it still grabs a free capture most of the time so
+  // blundering a piece is punished.
+  if (cfg.random) {
+    const captures = rootMoves.filter((m) => m.captured);
+    const pool = captures.length > 0 && Math.random() < 0.6 ? captures : rootMoves;
+    return toPublicMove(pool[Math.floor(Math.random() * pool.length)]);
+  }
+
+  orderMoves(rootMoves);
+  const ctx = { deadline: Date.now() + cfg.timeMs, nodes: 0, aborted: false };
+
+  let bestMove = rootMoves[0];
+
+  for (let depth = 1; depth <= cfg.maxDepth; depth++) {
+    const moves = rootMoves.slice();
+    // Search last iteration's best move first: much better pruning.
+    const idx = moves.indexOf(bestMove);
+    if (idx > 0) {
+      moves.splice(idx, 1);
+      moves.unshift(bestMove);
+    }
+
+    let alpha = -Infinity;
+    let bestScore = -Infinity;
+    let bestThisDepth = null;
+
+    for (const m of moves) {
+      makeMove(work, m);
+      let score = -negamax(work, opposite(color), depth - 1, -Infinity, -alpha, 1, ctx);
+      unmakeMove(work, m);
+      if (ctx.aborted) break;
+
+      if (cfg.noise) score += (Math.random() * 2 - 1) * cfg.noise;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestThisDepth = m;
+      }
+      if (score > alpha) alpha = score;
+    }
+
+    // Discard a partial iteration (its scores are unreliable).
+    if (ctx.aborted) break;
+    if (bestThisDepth) bestMove = bestThisDepth;
+    // A forced win was found; deeper search cannot improve on it.
+    if (bestScore >= MATE_SCORE - 1000) break;
+  }
+
+  return toPublicMove(bestMove);
+}
+// #endregion
+
+
+// ========================================================================
+// GOMOKU - RULES & BOARD LOGIC
+// ========================================================================
+// #region CELL 1: 五子棋規則與初始化
+// 可配置大小的盤面，黑先白後，五子連珠獲勝
+
+const BOARD_SIZE = 15;
+const BLACK = 'b';
+const WHITE = 'w';
+const EMPTY = null;
+
+// 建立空盤面
+function getInitialBoard(size = BOARD_SIZE) {
+  const board = [];
+  for (let r = 0; r < size; r++) {
+    board.push(new Array(size).fill(EMPTY));
+  }
+  return board;
+}
+
+// 檢查座標是否在盤面內
+function isInside(r, c, size = BOARD_SIZE) {
+  return r >= 0 && r < size && c >= 0 && c < size;
+}
+
+// 檢查從 (r,c) 開始沿著 (dr, dc) 方向是否有連續 count 顆同色棋子
+function countConsecutive(board, r, c, dr, dc, color, size = BOARD_SIZE) {
+  let count = 1; // Start with 1 for the current position
+  let cr = r + dr, cc = c + dc;
+  
+  // Count in positive direction (excluding starting cell)
+  while (isInside(cr, cc, size) && board[cr][cc] === color) {
+    count++;
+    cr += dr;
+    cc += dc;
+  }
+  
+  // Count in negative direction (excluding starting cell)
+  cr = r - dr; 
+  cc = c - dc;
+  while (isInside(cr, cc, size) && board[cr][cc] === color) {
+    count++;
+    cr -= dr;
+    cc -= dc;
+  }
+  
+  return count;
+}
+
+// 檢查在 (r,c) 落子後是否獲勝（五子連珠）
+function checkWin(board, r, c, color, size = BOARD_SIZE) {
+  const directions = [
+    [0, 1],   // 橫向
+    [1, 0],   // 縱向
+    [1, 1],   // 右下對角線
+    [1, -1],  // 左下對角線
+  ];
+  
+  for (const [dr, dc] of directions) {
+    if (countConsecutive(board, r, c, dr, dc, color, size) >= 5) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// 檢查盤面是否滿了（平手）
+function isBoardFull(board, size = BOARD_SIZE) {
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (board[r][c] === EMPTY) return false;
+    }
+  }
+  return true;
+}
+
+// 執行一步合法落子，返回 { success, win, draw }
+// 如果位置已被佔用或超出範圍，success 為 false
+function makeMove(board, r, c, color, size = BOARD_SIZE) {
+  if (!isInside(r, c, size)) return { success: false };
+  if (board[r][c] !== EMPTY) return { success: false };
+
+  board[r][c] = color;
+  const win = checkWin(board, r, c, color, size);
+  const draw = !win && isBoardFull(board, size);
+  return { success: true, win, draw };
+}
+
+// 撤銷一步（將格子恢復空白）
+function undoMove(board, r, c, size = BOARD_SIZE) {
+  if (isInside(r, c, size)) {
+    board[r][c] = EMPTY;
+  }
+}
+
+// 將座標轉換為顯示用的棋譜記號（例如：H8）
+// 動態生成列標籤以支援任意棋盤大小
+function getColLabel(c) {
+  const base = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  if (c < base.length) return base[c];
+  // For boards larger than 26, use AA, AB, etc.
+  return getColLabel(Math.floor(c / base.length) - 1) + base[c % base.length];
+}
+
+function moveToNotation(r, c, size = BOARD_SIZE) {
+  return `${getColLabel(c)}${size - r}`;
+}
+
+// Removed setBoardSize - BOARD_SIZE is now a constant
+// If configurable size is needed, pass size parameter to functions above
+// #endregion
+
+// Gomoku Board Renderer
+// #region CELL 1: 五子棋棋盤渲染器
+// 15x15 方格棋盤，黑白棋子，支援最後一步高亮與獲獎線高亮
+import { BOARD_SIZE } from './configurable-rules.js';
+
+class BoardRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.padding = 0;
+    this.cellSize = 0;
+    this.lastBoard = null;
+    this.lastOpts = null;
+
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      this._ro = new ResizeObserver((entries) => {
+        // Ignore resize events when parent is hidden (0 size)
+        for (const entry of entries) {
+          if (entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+            this._redrawLast();
+            break;
+          }
+        }
+      });
+      this._ro.observe(canvas.parentElement);
+    }
+  }
+
+  _redrawLast() {
+    if (!this.lastBoard) return;
+    this.resize();
+    this.draw(
+      this.lastBoard,
+      this.lastOpts.selected,
+      this.lastOpts.lastMove,
+      this.lastOpts.winCells,
+      this.lastOpts.isGameOver,
+      this.lastOpts.overlayText,
+      this.lastOpts.overlayAlpha,
+      this.lastOpts.isFlipped,
+      this.lastOpts.previewMove
+    );
+  }
+
+  destroy() {
+    if (this._ro) {
+      this._ro.disconnect();
+      this._ro = null;
+    }
+    this.lastBoard = null;
+    this.lastOpts = null;
+  }
+
+  resize() {
+    const parent = this.canvas.parentElement;
+    let width = parent ? parent.getBoundingClientRect().width : 0;
+    if (!width) {
+      width = this.canvas.clientWidth || 0;
+    }
+    // If the parent hasn't laid out yet, try the canvas's own bounding rect.
+    if (!width) {
+      width = this.canvas.getBoundingClientRect().width || 0;
+    }
+    // Last resort fallback so the board is never blank.
+    if (!width) {
+      width = 360;
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const height = width;
+
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.ctx.scale(dpr, dpr);
+
+    this.cssWidth = width;
+    this.cssHeight = height;
+    this.padding = width * 0.06;
+    this.cellSize = (width - this.padding * 2) / (BOARD_SIZE - 1);
+    return true;
+  }
+
+  getCoords(row, col) {
+    return {
+      x: this.padding + col * this.cellSize,
+      y: this.padding + row * this.cellSize,
+    };
+  }
+
+  getCellFromPoint(x, y) {
+    const col = Math.round((x - this.padding) / this.cellSize);
+    const row = Math.round((y - this.padding) / this.cellSize);
+    if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE) {
+      return { row, col };
+    }
+    return null;
+  }
+  // 繪製主入口
+  draw(board, selected, lastMove, winCells = null, isGameOver = false, overlayText = null, overlayAlpha = 0, isFlipped = false, previewMove = null) {
+    this.lastBoard = board;
+    this.lastOpts = { selected, lastMove, winCells, isGameOver, overlayText, overlayAlpha, isFlipped, previewMove };
+
+    const dpr = window.devicePixelRatio || 1;
+    const width = this.canvas.width / dpr;
+    const height = this.canvas.height / dpr;
+    if (!width || !height) return;
+
+    this.ctx.clearRect(0, 0, width, height);
+    this.drawGrid();
+    this.drawLastMove(lastMove);
+    this.drawWinLine(winCells);
+    this.drawPieces(board);
+    if (selected) {
+      this.drawSelectionRing(selected);
+    }
+    if (overlayText && overlayAlpha > 0) {
+      this.drawOnBoardOverlay(width, height, overlayText, overlayAlpha, isGameOver);
+    } else if (isGameOver && winCells) {
+      this.drawGameOverBanner();
+    }
+    // 繪製懸停預覽格子（對局結束後不再顯示，避免蓋在結束提示上）
+    if (previewMove && !isGameOver) {
+      this.drawPreviewMove(previewMove);
+    }
+  }
+
+  drawGrid() {
+    const ctx = this.ctx;
+    ctx.strokeStyle = '#5c4033';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+
+    for (let i = 0; i < BOARD_SIZE; i++) {
+      const p1 = this.getCoords(i, 0);
+      const p2 = this.getCoords(i, BOARD_SIZE - 1);
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+
+      const p3 = this.getCoords(0, i);
+      const p4 = this.getCoords(BOARD_SIZE - 1, i);
+      ctx.moveTo(p3.x, p3.y);
+      ctx.lineTo(p4.x, p4.y);
+    }
+    ctx.stroke();
+
+    const center = Math.floor(BOARD_SIZE / 2);
+    const c = this.getCoords(center, center);
+    ctx.fillStyle = '#5c4033';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  drawLastMove(lastMove) {
+    if (!lastMove) return;
+    const { x, y } = this.getCoords(lastMove.row, lastMove.col);
+    const radius = this.cellSize * 0.35;
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+    this.ctx.fillStyle = 'rgba(255, 235, 59, 0.4)';
+    this.ctx.fill();
+    this.ctx.strokeStyle = 'rgba(13, 71, 161, 0.9)';
+    this.ctx.lineWidth = 2;
+    this.ctx.stroke();
+  }
+
+  drawWinLine(winCells) {
+    if (!winCells || winCells.length === 0) return;
+    const ctx = this.ctx;
+    ctx.beginPath();
+    const start = this.getCoords(winCells[0].row, winCells[0].col);
+    const end = this.getCoords(winCells[winCells.length - 1].row, winCells[winCells.length - 1].col);
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+
+  drawPieces(board) {
+    const radius = this.cellSize * 0.4;
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        const piece = board[r][c];
+        if (!piece) continue;
+        const { x, y } = this.getCoords(r, c);
+        const isBlack = piece === 'b';
+
+        // Draw a subtle board-coloured halo under black stones so they read
+        // clearly against the tan background (same colour as the board box).
+        if (isBlack) {
+          this.ctx.beginPath();
+          this.ctx.arc(x, y, radius * 0.95, 0, Math.PI * 2);
+          this.ctx.fillStyle = '#e2c08d';
+          this.ctx.fill();
+        }
+
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+        this.ctx.fillStyle = isBlack ? '#212121' : '#fafafa';
+        this.ctx.fill();
+        this.ctx.lineWidth = 2;
+        this.ctx.strokeStyle = isBlack ? '#000000' : '#cccccc';
+        this.ctx.stroke();
+
+        if (!isBlack) {
+          this.ctx.beginPath();
+          this.ctx.arc(x - radius * 0.25, y - radius * 0.25, radius * 0.25, 0, Math.PI * 2);
+          this.ctx.fillStyle = 'rgba(255,255,255,0.6)';
+          this.ctx.fill();
+        }
+      }
+    }
+  }
+
+  drawSelectionRing(cell) {
+    const { x, y } = this.getCoords(cell.row, cell.col);
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, this.cellSize * 0.42, 0, Math.PI * 2);
+    this.ctx.strokeStyle = '#4caf50';
+    this.ctx.lineWidth = 3;
+    this.ctx.stroke();
+  }
+
+  // 繪製懸停預覽格子 - 半透明黃色表示可下的位置
+  drawPreviewMove(cell) {
+    const { x, y } = this.getCoords(cell.row, cell.col);
+    const radius = this.cellSize * 0.4;
+    // 總是顯示預覽，讓玩家知道滑鼠所在位置
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+    this.ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+    this.ctx.fill();
+    this.ctx.strokeStyle = 'rgba(255, 255, 0, 0.5)';
+    this.ctx.lineWidth = 2;
+    this.ctx.stroke();
+  }
+
+  drawGameOverBanner() {
+    const width = this.canvas.width / (window.devicePixelRatio || 1);
+    const height = this.canvas.height / (window.devicePixelRatio || 1);
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#ffd700';
+    ctx.font = `bold ${this.cellSize * 0.9}px "Kaiti SC", "KaiTi", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('五子連珠！', width / 2, height / 2 - this.cellSize * 0.3);
+    ctx.font = `bold ${this.cellSize * 0.5}px "Kaiti SC", "KaiTi", sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('遊戲結束', width / 2, height / 2 + this.cellSize * 0.3);
+    ctx.restore();
+  }
+
+  // 繪製疊加文字（遊戲結束標題 / 副標題），參考象棋的 drawOnBoardOverlay
+  drawOnBoardOverlay(width, height, text, alpha, isGameOver = false) {
+    const ctx = this.ctx;
+    ctx.save();
+
+    if (isGameOver) {
+      const boxWidth = width * 0.72;
+      const boxHeight = this.cellSize * 2.2;
+      const boxX = (width - boxWidth) / 2;
+      const boxY = (height - boxHeight) / 2;
+
+      ctx.fillStyle = `rgba(33, 33, 33, ${0.92 * alpha})`;
+      ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+
+      ctx.strokeStyle = `rgba(255, 215, 0, ${alpha})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+      const hasSubtitle = !!(text.subtitle);
+      const titleY = hasSubtitle ? height / 2 - this.cellSize * 0.42 : height / 2;
+
+      ctx.font = `bold ${this.cellSize * 0.9}px "Kaiti SC", "KaiTi", sans-serif`;
+      ctx.fillStyle = `rgba(255, 215, 0, ${alpha})`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text.title, width / 2, titleY);
+
+      if (hasSubtitle) {
+        ctx.font = `bold ${this.cellSize * 0.5}px "Kaiti SC", "KaiTi", sans-serif`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * alpha})`;
+        ctx.fillText(text.subtitle, width / 2, height / 2 + this.cellSize * 0.42);
+      }
+    } else {
+      const bannerHeight = this.cellSize * 1.2;
+      const bannerY = (height - bannerHeight) / 2;
+
+      ctx.fillStyle = `rgba(211, 47, 47, ${0.85 * alpha})`;
+      ctx.fillRect(0, bannerY, width, bannerHeight);
+
+      ctx.strokeStyle = `rgba(255, 215, 0, ${alpha})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, bannerY, width, bannerHeight);
+
+      ctx.font = `bold ${this.cellSize * 0.75}px "Kaiti SC", "KaiTi", sans-serif`;
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text.title, width / 2, height / 2);
+    }
+
+    ctx.restore();
+  }
+}
+
+// Gomoku Audio
+// #region CELL 1: WEB AUDIO SYNTHESIZER FOR SOUND EFFECTS
+// Five-in-a-row (Gomoku) sound effects, same style as Chinese Chess audio.js.
+class SoundEffects {
+  constructor() {
+    this.ctx = null;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioContext();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  // 1. 普通落子聲 (stone placed on board)
+  playMove() {
+    this.init();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(700, this.ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.08);
+
+    gain.gain.setValueAtTime(0.6, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.08);
+  }
+
+  // 2. 獲勝音效 (victory fanfare)
+  playWin() {
+    this.init();
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+
+      gain.gain.setValueAtTime(0.3, now + idx * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.12 + 0.3);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(now + idx * 0.12);
+      osc.stop(now + idx * 0.12 + 0.3);
+    });
+  }
+}
+
+const sounds = new SoundEffects();
+// #endregion
+
+// Gomoku Strings
+// #region CELL 1: Traditional Chinese UI strings for the Gomoku mode.
+// All user-visible text for the Gomoku mode lives here so the rest of the
+// code never hardcodes (or mistypes) Chinese copy.
+
+const STRINGS = {
+  turn: {
+    black: '黑方走棋',
+    white: '白方走棋',
+  },
+  gameOver: {
+    winTitle: '五子連珠！',
+    winSubtitle: '{side}獲勝',
+    drawTitle: '平手',
+    drawSubtitle: '棋盤滿了',
+    doneText: '遊戲結束',
+  },
+  toasts: {
+    win: '{side}五子連珠，獲勝！',
+    draw: '棋盤滿了，平手！',
+    emptyRecord: '目前沒有棋譜可複製。',
+    copied: '棋譜已複製到剪貼簿。',
+    copyFailed: '複製失敗，請手動選取棋譜文字。',
+  },
+};
+
+function formatGomokuString(template, values) {
+  if (!template) return '';
+  return template.replace(/\{([a-zA-Z]+)\}/g, (match, key) => {
+    return values && values[key] !== undefined ? values[key] : match;
+  });
+}
+// #endregion
+
+
+// ========================================================================
+// CHINESE CHESS - GAME CONTROLLER (Local)
+// ========================================================================
+// Local Chinese Chess game controller (hotseat + human vs AI).
+
+class GameController {
+  constructor() {
+    this.canvas = document.getElementById('chess-board');
+    this.renderer = new BoardRenderer(this.canvas);
+    this.turnIndicator = document.getElementById('turn-indicator');
+    
+    this.board = getInitialBoard();
+    this.turn = RED;
+    this.selected = null;
+    this.lastMove = null;
+    this.history = [];
+    this.moves = [];            // list of notation strings, one per ply
+    this.isGameOver = false;
+
+    this.overlayText = null;
+    this.overlayAlpha = 0;
+    this.overlayStartTimeout = null;
+    this.overlayInterval = null;
+
+    // Auto-flip board based on current turn (default: enabled for local play)
+    this.autoFlipEnabled = true;
+
+    // Local PvE (human vs AI) state. Both null => local two-player hotseat.
+    this.aiColor = null;      // colour the AI plays ('r' | 'b')
+    this.humanColor = null;   // colour the human plays
+    this.aiDifficulty = 'medium';
+    this._aiTimer = null;     // pending "AI is thinking" timeout id
+    this._aiThinking = false;
+
+    this.init();
+  }
+
+    init() {
+    // Keep references to the bound listeners so teardown() can remove them.
+    // The canvas / buttons are shared by every controller instance, so a
+    // controller that is replaced must never keep listening (otherwise a click
+    // would be handled twice — once per stale controller).
+    
+    this._onResize = () => this.render();
+    this._onCanvasClick = (e) => this.handleClick(e);
+
+    window.addEventListener('resize', this._onResize);
+    this.canvas.addEventListener('click', this._onCanvasClick);
+
+    this.attachLocalActionHandlers();
+
+    // Copy move record button (available in all modes)
+    const btnCopy = document.getElementById('btn-copy-moves');
+    if (btnCopy) {
+      this._onCopyClick = () => this.copyMoves();
+      btnCopy.addEventListener('click', this._onCopyClick);
+    }
+
+    this.renderer.resize();
+    this.render();
+
+    // Make sure a previous match's pulsing restart button does not linger.
+    this.setRestartAttention(false);
+  }
+
+  // Local (hotseat) controls. Online mode overrides these via initOnlineActions().
+    attachLocalActionHandlers() {
+      const btnRestart = document.getElementById('btn-restart');
+      const btnUndo = document.getElementById('btn-undo');
+      const btnFlipToggle = document.getElementById('btn-flip-toggle');
+      if (btnRestart) {
+        this._onRestartClick = () => this.restart();
+        btnRestart.addEventListener('click', this._onRestartClick);
+      }
+      if (btnUndo) {
+        this._onUndoClick = () => this.undo();
+        btnUndo.addEventListener('click', this._onUndoClick);
+      }
+      if (btnFlipToggle) {
+        this._onFlipToggleClick = () => this.toggleAutoFlip();
+        btnFlipToggle.addEventListener('click', this._onFlipToggleClick);
+        // Initialize button text
+        btnFlipToggle.textContent = this.autoFlipEnabled ? '翻轉棋盤: 開' : '翻轉棋盤: 關';
+        btnFlipToggle.classList.toggle('active', this.autoFlipEnabled);
+      }
+    }
+
+  // Detach every listener this controller installed. Called before the
+    // controller is discarded (switching between local and online play).
+    teardown() {
+      this.cancelPendingAI();
+      this.setRestartAttention(false);
+      if (this._onResize) window.removeEventListener('resize', this._onResize);
+      if (this.canvas && this._onCanvasClick) {
+        this.canvas.removeEventListener('click', this._onCanvasClick);
+      }
+      const btnRestart = document.getElementById('btn-restart');
+      const btnUndo = document.getElementById('btn-undo');
+      const btnFlipToggle = document.getElementById('btn-flip-toggle');
+      if (btnRestart && this._onRestartClick) {
+        btnRestart.removeEventListener('click', this._onRestartClick);
+      }
+      if (btnUndo && this._onUndoClick) {
+        btnUndo.removeEventListener('click', this._onUndoClick);
+      }
+      if (btnFlipToggle && this._onFlipToggleClick) {
+        btnFlipToggle.removeEventListener('click', this._onFlipToggleClick);
+      }
+      const btnCopy = document.getElementById('btn-copy-moves');
+      if (btnCopy && this._onCopyClick) {
+        btnCopy.removeEventListener('click', this._onCopyClick);
+      }
+      this._onRestartClick = null;
+      this._onUndoClick = null;
+      this._onFlipToggleClick = null;
+      this._onCopyClick = null;
+      this.clearOverlay();
+      if (this.renderer && typeof this.renderer.destroy === 'function') {
+        this.renderer.destroy();
+      }
+    }
+
+    restart() {
+    this.cancelPendingAI();
+    this.setRestartAttention(false);
+    this.board = getInitialBoard();
+    this.turn = RED;
+    this.selected = null;
+    this.lastMove = null;
+    this.history = [];
+    this.moves = [];
+    this.isGameOver = false;
+    this.clearOverlay();
+    this.updateStatus();
+    this.render();
+    this.renderMoveRecord();
+    // PvE: if the AI happens to own the first move, it starts again.
+    this.scheduleAIMoveIfNeeded();
+  }
+
+  undo() {
+    if (this.history.length === 0) return;
+    this.cancelPendingAI();
+    this.setRestartAttention(false);
+
+    // PvE: one "undo" must take back the AI reply AND the player's own move,
+    // otherwise the AI would instantly replay into the same position.
+    const targetTurn = this.isPvE() ? this.humanColor : null;
+
+    do {
+      const lastState = this.history.pop();
+      if (!lastState) break;
+      this.board = lastState.board;
+      this.turn = lastState.turn;
+      this.lastMove = lastState.lastMove;
+      if (this.moves.length > 0) this.moves.pop();
+    } while (targetTurn && this.turn !== targetTurn && this.history.length > 0);
+
+    this.selected = null;
+    this.isGameOver = false;
+    this.clearOverlay();
+    this.updateStatus();
+    this.render();
+    this.renderMoveRecord();
+  }
+
+    clearOverlay() {
+    if (this.overlayStartTimeout) clearTimeout(this.overlayStartTimeout);
+    if (this.overlayInterval) clearInterval(this.overlayInterval);
+    this.overlayStartTimeout = null;
+    this.overlayInterval = null;
+    this.overlayText = null;
+    this.overlayAlpha = 0;
+  }
+
+    triggerOverlay(title, subtitle = null, options = {}) {
+        // options:
+        //   startDelay (ms)  – how long the text stays fully visible before fading
+        //   fadeDuration (ms)– how long the fade-out takes
+        //   steps (int)      – number of fade steps (smoothness)
+        //   persist (bool)   – if true, never fade (e.g. final result the player
+        //                      should read at their own pace)
+        this.clearOverlay();
+        this.overlayText = { title, subtitle };
+        this.overlayAlpha = 1.0;
+
+        const startDelay = options.startDelay != null ? options.startDelay : 1600;
+        const fadeDuration = options.fadeDuration != null ? options.fadeDuration : 900;
+        const steps = options.steps != null ? options.steps : 30;
+        const persist = !!options.persist;
+
+        // Draw the fully-opaque overlay immediately (not after a delay).
+        this.render();
+
+        if (persist) {
+          // Keep it on screen; a later clearOverlay()/restart will remove it.
+          return;
+        }
+
+        const stepMs = Math.max(16, Math.round(fadeDuration / steps));
+        const decrement = 1 / steps;
+
+        this.overlayStartTimeout = setTimeout(() => {
+          this.overlayInterval = setInterval(() => {
+            this.overlayAlpha -= decrement;
+            if (this.overlayAlpha <= 0) {
+              this.overlayAlpha = 0;
+              this.overlayText = null;
+              clearInterval(this.overlayInterval);
+              this.overlayInterval = null;
+            }
+            this.render();
+          }, stepMs);
+        }, startDelay);
+      }
+
+      // Toggle auto-flip board based on current turn
+      toggleAutoFlip() {
+        this.autoFlipEnabled = !this.autoFlipEnabled;
+        const btnFlipToggle = document.getElementById('btn-flip-toggle');
+        if (btnFlipToggle) {
+          btnFlipToggle.textContent = this.autoFlipEnabled ? '翻轉棋盤: 開' : '翻轉棋盤: 關';
+          btnFlipToggle.classList.toggle('active', this.autoFlipEnabled);
+        }
+        this.render();
+      }
+// #endregion
+
+// #region CELL 2: 點擊互動與走子邏輯
+  handleClick(e) {
+    if (this.isGameOver) return;
+
+    // PvE: never accept input while the AI is thinking or on its turn, and
+    // only ever let the human pick up their own pieces.
+    const pve = this.isPvE();
+    if (pve && (this._aiThinking || this.turn === this.aiColor)) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // 根據當前執子方判定是否翻轉棋盤來計算點擊格子
+    const isFlipped = this.autoFlipEnabled && (this.turn === BLACK);
+    const cell = this.renderer.getCellFromPoint(x, y, isFlipped);
+    if (!cell) return;
+
+    const { row, col } = cell;
+    const piece = this.board[row][col];
+    // Hotseat: the side to move may move everything. PvE: the human only.
+    const activeColor = pve ? this.humanColor : this.turn;
+
+    if (this.selected) {
+      if (this.selected.row === row && this.selected.col === col) {
+        this.selected = null;
+      } else if (piece && piece.startsWith(activeColor)) {
+        this.selected = { row, col };
+      } else if (isValidMoveStrict(this.board, this.selected.row, this.selected.col, row, col, this.turn)) {
+        // makeMove() re-renders and queues the AI reply itself.
+        this.makeMove(this.selected, { row, col });
+        return;
+      }
+    } else if (piece && piece.startsWith(activeColor)) {
+      this.selected = { row, col };
+    }
+
+    this.render();
+  }
+
+    makeMove(from, to) {
+    this.history.push({
+      board: JSON.parse(JSON.stringify(this.board)),
+      turn: this.turn,
+      lastMove: this.lastMove
+    });
+
+    // Record this move in traditional notation BEFORE mutating the board.
+    const notation = moveToNotation(this.board, from, to);
+    this._lastNotation = notation;
+    if (notation) this.moves.push(notation);
+
+    const targetPiece = this.board[to.row][to.col];
+    const piece = this.board[from.row][from.col];
+
+    if (targetPiece) {
+      sounds.playCapture();
+    } else {
+      sounds.playMove();
+    }
+
+    this.board[to.row][to.col] = piece;
+    this.board[from.row][from.col] = null;
+
+    this.lastMove = { from, to };
+    this.selected = null;
+    this.turn = this.turn === RED ? BLACK : RED;
+
+    this.checkGameState();
+    this.render();
+    this.renderMoveRecord();
+
+    // Local PvE: hand the turn over to the AI whenever it is the AI's move.
+    this.scheduleAIMoveIfNeeded();
+  }
+
+  // -----------------------------------------------------------------------
+  // Local PvE (human vs AI) support
+  // -----------------------------------------------------------------------
+  isPvE() {
+    return !!(this.aiColor && this.humanColor);
+  }
+
+  // Configure this controller as a local human-vs-AI game (called by main.js).
+  configureAI({ aiColor = BLACK, humanColor = RED, difficulty = 'medium' } = {}) {
+    this.cancelPendingAI();
+    this.aiColor = aiColor === RED ? RED : BLACK;
+    this.humanColor = this.aiColor === RED ? BLACK : RED;
+    this.aiDifficulty = difficulty || 'medium';
+
+    // The human always keeps their own side at the bottom of the screen, so
+    // the hotseat auto-flip (which rotates after every move) must be off.
+    this.autoFlipEnabled = false;
+    this.selected = null;
+
+    this.updateStatus();
+    this.render();
+    // If the AI owns the first move, it starts thinking right away.
+    this.scheduleAIMoveIfNeeded();
+  }
+
+  // Configure this controller for local two-player hotseat play.
+  configureHotseat() {
+    this.cancelPendingAI();
+    this.aiColor = null;
+    this.humanColor = null;
+    this.autoFlipEnabled = true;
+    const flipBtn = document.getElementById('btn-flip-toggle');
+    if (flipBtn) {
+      flipBtn.textContent = '翻轉棋盤: 開';
+      flipBtn.classList.add('active');
+    }
+    this.updateStatus();
+    this.render();
+  }
+
+  // Drop a queued AI reply (leaving the board, restart, undo, teardown, ...).
+  cancelPendingAI() {
+    if (this._aiTimer) {
+      clearTimeout(this._aiTimer);
+      this._aiTimer = null;
+    }
+    this._aiThinking = false;
+  }
+
+  // Queue the AI's reply when it is the AI's turn. The pending-timer guard is
+  // what makes this safe to call from render()/status updates: otherwise the
+  // overlay fade (which re-renders every few ms) would stack dozens of AI
+  // moves on top of each other.
+  scheduleAIMoveIfNeeded() {
+    if (!this.isPvE() || this.isGameOver) return;
+    if (this.turn !== this.aiColor) return;
+    if (this._aiTimer) return;
+
+    this._aiThinking = true;
+    this.updateStatus();
+
+    const thinkDelay = this.aiDifficulty === 'easy' ? 240 : 360;
+    this._aiTimer = setTimeout(() => {
+      this._aiTimer = null;
+      this.aiMove();
+    }, thinkDelay);
+  }
+
+  // Compute and play one AI move. The search is time-boxed inside ai.js; the
+  // setTimeout above lets the "AI 思考中…" status paint before the search
+  // blocks the thread.
+  aiMove() {
+    this._aiThinking = false;
+    if (!this.isPvE() || this.isGameOver) return;
+    if (this.turn !== this.aiColor) return;
+
+    let move = null;
+    try {
+      move = getAIMove(this.board, this.turn, this.aiDifficulty);
+    } catch (err) {
+      console.error('AI 走子計算失敗：', err);
+    }
+
+    if (!move || !move.from || !move.to) {
+      // No legal reply — checkGameState() has already ended the game.
+      this.updateStatus();
+      return;
+    }
+
+    this.makeMove(move.from, move.to);
+  }
+// #endregion
+
+// #region CELL 3: 狀態判定與畫面渲染
+    checkGameState() {
+    const checking = isInCheck(this.board, this.turn);
+    const legalMoves = getAllLegalMoves(this.board, this.turn);
+
+    if (legalMoves.length === 0) {
+      this.isGameOver = true;
+      // Winner color code is the OPPOSITE of the side to move (they have no moves).
+      const winnerColor = this.turn === RED ? BLACK : RED;
+      const winner = winnerColor === RED ? '紅方' : '黑方';
+      // Delegate presentation/termination to a hook so online mode can also
+      // persist the result and return players to the room.
+      this.onTerminal({ winnerColor, winner, reason: checking ? 'checkmate' : 'stalemate', checking });
+    } else if (checking) {
+      const attacker = this.turn === RED ? '黑方' : '紅方';
+      const defender = this.turn === RED ? '紅方' : '黑方';
+
+      this.updateStatus(`${attacker}叫將，${defender}須應將！`, 'check');
+      this.triggerOverlay('將軍！', null, { startDelay: 1200, fadeDuration: 1000 });
+      sounds.playCheck();
+    } else {
+      this.updateStatus();
+    }
+  }
+
+  // Default (local / hotseat) terminal handling: just show the result overlay.
+  // Online mode overrides this to also write the result to Firebase.
+  onTerminal({ winnerColor, winner, reason, checking }) {
+    // End of a local match: draw the eye to the restart button so the player
+    // notices the game is over and can immediately start a rematch.
+    this.setRestartAttention(true);
+    const title = reason === 'stalemate' ? '困斃！' : '絕殺！';
+
+    if (this.isPvE()) {
+      const humanWon = winnerColor === this.humanColor;
+      this.updateStatus(humanWon ? '你贏了！' : 'AI 獲勝！', 'winner');
+      this.triggerOverlay(
+        title,
+        humanWon ? '恭喜，你擊敗了 AI' : 'AI 獲勝，再接再厲',
+        { persist: true }
+      );
+      sounds.playWin();
+      return;
+    }
+
+    if (reason === 'stalemate') {
+      this.updateStatus(`困斃！${winner}獲勝！`, 'winner');
+      this.triggerOverlay('困斃！', `${winner}勝出`, { persist: true });
+    } else {
+      this.updateStatus(`絕殺！${winner}獲勝！`, 'winner');
+      this.triggerOverlay('絕殺！', `${winner}勝出`, { persist: true });
+    }
+    sounds.playWin();
+  }
+
+  setRestartAttention(on) {
+    // 對局結束時讓「重開」按鈕發光脈動，吸引玩家注意
+    const btn = document.getElementById('btn-restart');
+    if (btn) btn.classList.toggle('restart-attention', !!on);
+  }
+
+  updateStatus(customMsg = null, type = null) {
+    // Keep the name-bar turn marker in sync with every status change (normal
+    // turn switch, check, or a finished game).
+    this.updatePlayerTurnHighlight();
+    if (customMsg) {
+      this.turnIndicator.textContent = customMsg;
+      this.turnIndicator.className = type === 'check' ? 'turn check' : 'turn winner';
+      return;
+    }
+
+    if (this.isPvE()) {
+      const aiTurn = this._aiThinking || this.turn === this.aiColor;
+      this.turnIndicator.className = this.turn === RED ? 'turn red' : 'turn black';
+      this.turnIndicator.textContent = aiTurn ? 'AI 思考中…' : '輪到你了';
+      return;
+    }
+
+    if (this.turn === RED) {
+      this.turnIndicator.className = 'turn red';
+      this.turnIndicator.textContent = "紅方走棋";
+    } else {
+      this.turnIndicator.className = 'turn black';
+      this.turnIndicator.textContent = "黑方走棋";
+    }
+  }
+
+  getKingPos(color) {
+    const target = `${color}_k`;
+    for (let r = 0; r < 10; r++) {
+      for (let c = 3; c <= 5; c++) {
+        if (this.board[r][c] === target) return { row: r, col: c };
+      }
+    }
+    return null;
+  }
+
+    // Render the traditional move record (pairs of Red/Black moves per row).
+  // Auto-scrolls to the most recent ply.
+  renderMoveRecord() {
+    const list = document.getElementById('move-record-list');
+    if (!list) return;
+    const moves = Array.isArray(this.moves) ? this.moves : [];
+    let html = '';
+    for (let i = 0; i < moves.length; i += 2) {
+      const no = (i / 2) + 1;
+      const redMv = moves[i] || '';
+      const blackMv = moves[i + 1] || '';
+      html += `<div class="mv-row"><span class="mv-no">${no}.</span>`
+            + `<span class="mv-red">${redMv}</span>`
+            + `<span class="mv-black">${blackMv}</span></div>`;
+    }
+    list.innerHTML = html;
+    list.scrollTop = list.scrollHeight;
+  }
+
+  // Copy the full move list (traditional notation) to the clipboard.
+  copyMoves() {
+    if (!this.moves || this.moves.length === 0) {
+      showToast('目前沒有棋譜可複製。');
+      return;
+    }
+    const text = this.moves.join(' ');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('棋譜已複製到剪貼簿。');
+      }).catch(() => {
+        this._copyFallback(text);
+      });
+    } else {
+      this._copyFallback(text);
+    }
+  }
+
+  // Fallback for browsers without Clipboard API support.
+  _copyFallback(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'absolute';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      document.execCommand('copy');
+      showToast('棋譜已複製到剪貼簿。');
+    } catch (err) {
+      showToast('複製失敗，請手動選取棋譜文字。');
+    }
+    document.body.removeChild(textarea);
+  }
+
+  // Show the online player names bar and mark which side is "you".
+  // redName/blackName are display strings; mySide is 'red'|'black'|'spectator'.
+  renderPlayerNames(redName, blackName, mySide) {
+    const bar = document.getElementById('player-name-bar');
+    const redEl = document.getElementById('name-red');
+    const blackEl = document.getElementById('name-black');
+    if (!bar) return;
+        bar.classList.remove('hidden');
+    if (redEl) {
+      redEl.textContent = redName ? `紅 ${redName}` : '紅方';
+      redEl.classList.toggle('me', mySide === 'red');
+    }
+    if (blackEl) {
+      blackEl.textContent = blackName ? `黑 ${blackName}` : '黑方';
+      blackEl.classList.toggle('me', mySide === 'black');
+    }
+    this.updatePlayerTurnHighlight();
+  }
+
+  // Make it obvious whose turn it is in the online name bar: the side on move
+  // gets a "▶" marker + pulsing glow in its colour. Harmless in local mode
+  // (the bar is hidden there, so the class toggle is invisible) and after the
+  // game ends (both sides are cleared).
+  updatePlayerTurnHighlight() {
+    const redEl = document.getElementById('name-red');
+    const blackEl = document.getElementById('name-black');
+    if (!redEl || !blackEl) return;
+    const active = this.isGameOver ? null : this.turn;
+    redEl.classList.toggle('turn-active', active === RED);
+    blackEl.classList.toggle('turn-active', active === BLACK);
+  }
+
+  render() {
+      this.renderer.resize();
+      const inCheck = isInCheck(this.board, this.turn);
+      const kingPos = inCheck ? this.getKingPos(this.turn) : null;
+    
+      // 當輪到黑方時自動將棋盤旋轉翻轉180度 (若啟用自動翻轉)
+      const isFlipped = this.autoFlipEnabled && (this.turn === BLACK);
+
+      this.renderer.draw(
+        this.board, 
+        this.selected, 
+        this.lastMove, 
+        kingPos, 
+        this.overlayText, 
+        this.overlayAlpha,
+        this.isGameOver,
+        isFlipped
+      );
+    }
+}
+
+function initChessGame() {
+  return new GameController();
+}
+// #endregion
+
+
+// ========================================================================
+// GOMOKU - GAME CONTROLLER (Local)
+// ========================================================================
+// #region CELL 1: 五子棋遊戲控制器 - 讓我們一起玩個愉快的對戰！♟️
+
+// 友善的小提示框 - 像朋友一樣輕聲告訴你遊戲消息 💬
+function showToast(message, durationMs = 2600) {
+  let host = document.getElementById('game-toast');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'game-toast';
+    host.className = 'game-toast';
+    document.body.appendChild(host);
+  }
+  host.textContent = message;
+  host.classList.add('show');
+  if (showToast._timer) clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => host.classList.remove('show'), durationMs);
+}
+
+class GomokuGame {
+  constructor() {
+    // 遊戲初始化：載入所有必要元件，準備迎接挑戰！🎮
+    this.canvas = document.getElementById('gomoku-board');
+    this.renderer = new BoardRenderer(this.canvas);
+    this.turnIndicator = document.getElementById('gomoku-turn-indicator');
+
+    // 建立初始空棋盤，黑方先手開始
+    this.board = getInitialBoard();
+    this.turn = BLACK;
+    this.selected = null; // 選中的格子（如果有）
+    this.lastMove = null; // 最後一步棋的位置
+    this.winCells = null; // 獲勝連線的棋子s
+    this.history = []; // 遊戲歷史記錄，方便悔棋
+    this.moves = []; // 棋譜（文字記法）
+    this.isGameOver = false; // 遊戲是否結束
+
+    // 畫面覆蓋層狀態 - 用於顯示獲勝訊息等動畫效果
+    this.overlayText = null;
+    this.overlayAlpha = 0;
+    this.overlayStartTimeout = null;
+    this.overlayInterval = null;
+
+    // 預覽中的格子 - 用於懸停顯示
+    this.previewMove = null;
+
+    this.init();
+  }
+
+  init() {
+    // 設定事件監聽器，讓棋盤和按鈕能與玩家互動 🎯
+    this._onResize = () => this.render();
+    this._onCanvasClick = (e) => this.handleClick(e);
+    this._onCanvasMove = (e) => this.handleMove(e);
+
+    window.addEventListener('resize', this._onResize);
+    this.canvas.addEventListener('click', this._onCanvasClick);
+    this.canvas.addEventListener('mousemove', this._onCanvasMove);
+
+    this.attachLocalActionHandlers();
+
+    // Reset the shared turn indicator so a previous game's "X wins" text does
+    // not linger when a new match is started.
+    this.updateStatus();
+
+    // 延後第一次渲染到下一個動畫幀，確保 DOM 已完成佈局
+    requestAnimationFrame(() => {
+      this.renderer.resize();
+      this.render();
+    });
+  }
+
+  attachLocalActionHandlers() {
+    // 綁定遊戲控制按鈕的點擊事件
+    const btnRestart = document.getElementById('btn-gomoku-restart');
+    const btnUndo = document.getElementById('btn-gomoku-undo');
+    const btnCopy = document.getElementById('btn-copy-gomoku-moves');
+
+    if (btnRestart) {
+      this._onRestartClick = () => this.restart();
+      btnRestart.addEventListener('click', this._onRestartClick);
+    }
+    if (btnUndo) {
+      this._onUndoClick = () => this.undo();
+      btnUndo.addEventListener('click', this._onUndoClick);
+    }
+    if (btnCopy) {
+      this._onCopyClick = () => this.copyMoves();
+      btnCopy.addEventListener('click', this._onCopyClick);
+    }
+  }
+
+  teardown() {
+    // 清理所有資源和事件監聽器，防止記憶體洩漏 🧹
+    this.cancelPendingOverlay();
+    this.setRestartAttention(false);
+    if (this._onResize) window.removeEventListener('resize', this._onResize);
+    if (this.canvas && this._onCanvasClick) {
+      this.canvas.removeEventListener('click', this._onCanvasClick);
+    }
+    if (this.canvas && this._onCanvasMove) {
+      this.canvas.removeEventListener('mousemove', this._onCanvasMove);
+    }
+    const btnRestart = document.getElementById('btn-gomoku-restart');
+    const btnUndo = document.getElementById('btn-gomoku-undo');
+    const btnCopy = document.getElementById('btn-copy-gomoku-moves');
+    if (btnRestart && this._onRestartClick) btnRestart.removeEventListener('click', this._onRestartClick);
+    if (btnUndo && this._onUndoClick) btnUndo.removeEventListener('click', this._onUndoClick);
+    if (btnCopy && this._onCopyClick) btnCopy.removeEventListener('click', this._onCopyClick);
+    this._onRestartClick = null;
+    this._onUndoClick = null;
+    this._onCopyClick = null;
+    this._onCanvasClick = null;
+    this._onCanvasMove = null;
+    if (this.renderer && typeof this.renderer.destroy === 'function') {
+      this.renderer.destroy();
+    }
+    // Null out references to help GC
+    this.renderer = null;
+    this.canvas = null;
+  }
+
+  restart() {
+    // 重新開始一局新遊戲，重置所有狀態並清理舊動畫 ✨
+    this.cancelPendingOverlay();
+    this.setRestartAttention(false);
+    this.board = getInitialBoard();
+    this.turn = BLACK;
+    this.selected = null;
+    this.lastMove = null;
+    this.winCells = null;
+    this.history = [];
+    this.moves = [];
+    this.isGameOver = false;
+    this.previewMove = null; // Reset preview too
+    this.clearOverlay();
+    this.updateStatus();
+    this.render();
+    this.renderMoveRecord();
+  }
+
+  undo() {
+    // 悔棋功能：退回到上一步，讓你有機會重來！💪
+    if (this.history.length === 0) return;
+    this.cancelPendingOverlay();
+    this.setRestartAttention(false);
+    const last = this.history.pop();
+    undoMove(this.board, last.row, last.col, BOARD_SIZE);
+    this.moves.pop();
+    this.lastMove = this.history.length > 0 ? { row: this.history[this.history.length - 1].row, col: this.history[this.history.length - 1].col } : null;
+    this.winCells = null;
+    this.isGameOver = false;
+    // After undo, it should be the turn of the player whose move was just undone.
+    this.turn = last.color;
+    this.selected = null;
+    this.previewMove = null; // Reset preview too
+    this.clearOverlay();
+    this.updateStatus();
+    this.render();
+    this.renderMoveRecord();
+  }
+
+  // -----------------------------------------------------------------------
+  // 動畫提示系統 - 讓獲勝瞬間充滿戲劇性！✨
+  // -----------------------------------------------------------------------
+  cancelPendingOverlay() {
+    if (this.overlayStartTimeout) {
+      clearTimeout(this.overlayStartTimeout);
+      this.overlayStartTimeout = null;
+    }
+    if (this.overlayInterval) {
+      clearInterval(this.overlayInterval);
+      this.overlayInterval = null;
+    }
+  }
+
+  clearOverlay() {
+    this.cancelPendingOverlay();
+    this.overlayText = null;
+    this.overlayAlpha = 0;
+  }
+
+  triggerOverlay(title, subtitle = null, options = {}) {
+    // 選項說明：
+    //   startDelay (ms)  – 文字完全顯示多久後開始淡出
+    //   fadeDuration (ms)- 淡出的時間長度
+    //   steps (int)      – 淡化步數（越多越順暢）
+    //   persist (bool)   – 如果為 true，就不會淡出（例如最終結果）
+    this.cancelPendingOverlay();
+    this.overlayText = { title, subtitle };
+    this.overlayAlpha = 1.0;
+
+    const startDelay = options.startDelay != null ? options.startDelay : 1600;
+    const fadeDuration = options.fadeDuration != null ? options.fadeDuration : 900;
+    const steps = options.steps != null ? options.steps : 30;
+    const persist = !!options.persist;
+
+    // 立即繪製完全不透明的覆蓋層
+    this.render();
+
+    if (persist) {
+      return;
+    }
+
+    const stepMs = Math.max(16, Math.round(fadeDuration / steps));
+    const decrement = 1 / steps;
+
+    this.overlayStartTimeout = setTimeout(() => {
+      this.overlayInterval = setInterval(() => {
+        this.overlayAlpha -= decrement;
+        if (this.overlayAlpha <= 0) {
+          this.overlayAlpha = 0;
+          this.overlayText = null;
+          clearInterval(this.overlayInterval);
+          this.overlayInterval = null;
+        }
+        this.render();
+      }, stepMs);
+    }, startDelay);
+  }
+
+  setRestartAttention(on) {
+    // 對局結束時讓「重開」按鈕發光脈動，吸引玩家注意
+    const btn = document.getElementById('btn-gomoku-restart');
+    if (btn) btn.classList.toggle('restart-attention', !!on);
+  }
+
+  updateStatus(customMsg = null, type = null) {
+    // Keep the name-bar turn marker in sync with every status change (normal
+    // turn switch, check, or a finished game).
+    this.updatePlayerTurnHighlight();
+    if (customMsg) {
+      this.turnIndicator.textContent = customMsg;
+      this.turnIndicator.className = type === 'winner' ? 'turn winner' : 'turn check';
+      return;
+    }
+
+    if (this.isGameOver) return;
+    this.turnIndicator.textContent = this.turn === BLACK ? STRINGS.turn.black : STRINGS.turn.white;
+    this.turnIndicator.className = `turn ${this.turn === BLACK ? 'black' : 'white'}`;
+  }
+
+  // Check for win/draw after each move. Used by online sync when receiving moves from Firebase.
+  checkGameState() {
+    if (this.isGameOver) return;
+    
+    const lastMove = this.lastMove;
+    if (!lastMove) return;
+
+    const color = this.board[lastMove.row][lastMove.col];
+    if (!color) return;
+
+    // Check for win (5 in a row) - compute winCells if not already set
+    if (this.winCells || this.getWinCells(lastMove.row, lastMove.col, color)) {
+      this.winCells = this.winCells || this.getWinCells(lastMove.row, lastMove.col, color);
+      this.isGameOver = true;
+      const winner = color === BLACK ? '黑方' : '白方';
+      this.onTerminal({ winnerColor: color, winner, reason: 'win' });
+      return;
+    }
+
+    // Check for draw (board full)
+    if (isBoardFull(this.board, BOARD_SIZE)) {
+      this.isGameOver = true;
+      this.onTerminal({ winnerColor: null, winner: '平手', reason: 'draw' });
+      return;
+    }
+
+    // Normal turn switch - status already updated in handleClick
+    this.updateStatus();
+  }
+
+  // Default (local / hotseat) terminal handling: just show the result overlay.
+  // Online mode overrides this to also write the result to Firebase.
+  onTerminal({ winnerColor, winner, reason }) {
+    this.setRestartAttention(true);
+    
+    if (reason === 'draw') {
+      this.updateStatus('平手！', 'winner');
+      this.triggerOverlay('平手', '棋盤滿了', { persist: true });
+    } else {
+      const winnerName = winnerColor === BLACK ? '黑方' : '白方';
+      this.updateStatus(`${winnerName}五子連珠獲勝！`, 'winner');
+      this.triggerOverlay('五子連珠！', `${winnerName}勝出`, { persist: true });
+    }
+    sounds.playWin();
+  }
+
+  // Online mode: render player names in the name bar.
+  renderPlayerNames(blackName, whiteName, role) {
+    const nameBar = document.getElementById('player-name-bar-gomoku');
+    const nameBlack = document.getElementById('name-black-gomoku');
+    const nameWhite = document.getElementById('name-white-gomoku');
+    
+    console.log('[Gomoku] renderPlayerNames called:', { 
+      nameBar: !!nameBar, 
+      nameBlack: !!nameBlack, 
+      nameWhite: !!nameWhite,
+      blackName, whiteName, role,
+      nameBarClasses: nameBar?.className,
+      nameBarStyle: nameBar?.style.cssText
+    });
+    
+    if (!nameBar || !nameBlack || !nameWhite) {
+      console.error('[Gomoku] renderPlayerNames: DOM elements not found!');
+      return;
+    }
+
+    // Use provided names or fallback to generic labels
+    nameBlack.textContent = blackName ? `黑 ${blackName}` : '黑方';
+    nameWhite.textContent = whiteName ? `白 ${whiteName}` : '白方';
+
+    // Clear previous 'me' and turn-active markers.
+    nameBlack.classList.remove('me', 'turn-active');
+    nameWhite.classList.remove('me', 'turn-active');
+
+    // Mark the side that corresponds to the current player.
+    if (role === 'black') {
+      nameBlack.classList.add('me');
+    } else if (role === 'white') {
+      nameWhite.classList.add('me');
+    }
+    // Show the name bar in online mode (CSS handles visibility)
+    nameBar.classList.remove('hidden');
+    
+    this.updatePlayerTurnHighlight();
+    
+    // If names were missing, try to update later when data becomes available
+    if (!blackName || !whiteName) {
+      console.log('[Gomoku] Names missing, will retry on next render');
+    }
+  }
+
+  // Make it obvious whose turn it is in the online name bar: the side on move
+  // gets a "▶" marker + pulsing glow in its colour. Harmless in local mode
+  // (the bar is hidden there, so the class toggle is invisible) and after the
+  // game ends (both sides are cleared).
+  updatePlayerTurnHighlight() {
+    const nameBlack = document.getElementById('name-black-gomoku');
+    const nameWhite = document.getElementById('name-white-gomoku');
+    if (!nameBlack || !nameWhite) return;
+    const active = this.isGameOver ? null : this.turn;
+    nameBlack.classList.toggle('turn-active', active === BLACK);
+    nameWhite.classList.toggle('turn-active', active === WHITE);
+  }
+
+  // Core move logic - can be overridden by online controller
+  makeMove(row, col) {
+    if (this.isGameOver) return { success: false };
+    if (this.board[row][col] !== null) return { success: false };
+
+    const result = makeMove(this.board, row, col, this.turn, BOARD_SIZE);
+    if (!result.success) return result;
+
+    // 播放下棋音效，讓動作更生動 🎵
+    sounds.playMove();
+
+    this.history.push({ row, col, color: this.turn });
+    this.moves.push(moveToNotation(row, col));
+    this.lastMove = { row, col };
+    this.winCells = result.win ? this.getWinCells(row, col, this.turn) : null;
+
+    if (result.win) {
+      this.isGameOver = true;
+      this.previewMove = null;
+      const winner = this.turn === BLACK ? '黑方' : '白方';
+      this.turnIndicator.textContent = `${winner}獲勝！`;
+      this.turnIndicator.className = 'turn winner';
+      this.setRestartAttention(true);
+      sounds.playWin();
+      this.triggerOverlay('五子連珠！', `${winner}獲勝`, { persist: true });
+      this.renderMoveRecord();
+      this.render();
+      return result;
+    }
+
+    if (result.draw) {
+      this.isGameOver = true;
+      this.previewMove = null;
+      this.turnIndicator.textContent = '平手！';
+      this.turnIndicator.className = 'turn winner';
+      this.setRestartAttention(true);
+      this.triggerOverlay('平手', '棋盤滿了', { persist: true });
+      this.renderMoveRecord();
+      this.render();
+      return result;
+    }
+
+    // 切換回合並更新狀態顯示
+    this.turn = this.turn === BLACK ? WHITE : BLACK;
+    this.selected = null;
+    this.updatePlayerTurnHighlight();
+    this.renderMoveRecord();
+    this.render();
+    return result;
+  }
+
+  handleClick(e) {
+    if (this.isGameOver) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const cell = this.renderer.getCellFromPoint(x, y);
+    if (!cell) return;
+
+    const { row, col } = cell;
+    this.makeMove(row, col);
+  }
+
+  // 懸停顯示預覽格子 - 僅在空格顯示
+  handleMove(e) {
+    if (this.isGameOver) return;
+    if (!this.board) return; // Guard against null board
+
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const cell = this.renderer.getCellFromPoint(x, y);
+    // 只在空白格子顯示預覽，避免混淆
+    if (cell && this.board[cell.row][cell.col] === null) {
+      this.previewMove = cell;
+    } else {
+      this.previewMove = null;
+    }
+    this.render();
+  }
+
+  getWinCells(r, c, color) {
+    const directions = [[0,1],[1,0],[1,1],[1,-1]];
+    
+    for (const [dr, dc] of directions) {
+      // Find the START of the 5-in-a-row sequence
+      let startR = r, startC = c;
+      
+      // Walk backwards to find the first cell of the line
+      while (true) {
+        const prevR = startR - dr;
+        const prevC = startC - dc;
+        if (prevR >= 0 && prevR < BOARD_SIZE && prevC >= 0 && prevC < BOARD_SIZE 
+            && this.board[prevR][prevC] === color) {
+          startR = prevR;
+          startC = prevC;
+        } else {
+          break;
+        }
+      }
+      
+      // Now collect 5 consecutive cells from start
+      const cells = [];
+      let cr = startR, cc = startC;
+      for (let i = 0; i < 5; i++) {
+        if (cr >= 0 && cr < BOARD_SIZE && cc >= 0 && cc < BOARD_SIZE 
+            && this.board[cr][cc] === color) {
+          cells.push({ row: cr, col: cc });
+          cr += dr; cc += dc;
+        } else {
+          break;
+        }
+      }
+      
+      if (cells.length === 5) {
+        return cells; // Return exactly 5 consecutive cells
+      }
+    }
+    
+    return null;
+  }
+  render() {
+    // 重新調整畫布尺寸並繪製最新畫面 🎨
+    if (!this.board) return; // Guard against null board
+    this.renderer.resize();
+    const inGameOver = this.isGameOver;
+    this.renderer.draw(
+      this.board,
+      this.selected,
+      this.lastMove,
+      this.winCells,
+      inGameOver,
+      this.overlayText,
+      this.overlayAlpha,
+      false,           // isFlipped (Gomoku doesn't flip)
+      this.previewMove // previewMove (9th parameter)
+    );
+  }
+
+  renderMoveRecord() {
+    // 更新棋譜顯示，讓每步棋都有條有理 📝
+    const list = document.getElementById('gomoku-move-record-list');
+    if (!list) return;
+    const moves = Array.isArray(this.moves) ? this.moves : [];
+    let html = '';
+    for (let i = 0; i < moves.length; i += 2) {
+      const no = (i / 2) + 1;
+      const blackMv = moves[i] || '';
+      const whiteMv = moves[i + 1] || '';
+      html += `<div class="mv-row"><span class="mv-no">${no}.</span>`
+        + `<span class="mv-black">${blackMv}</span>`
+        + `<span class="mv-white">${whiteMv}</span></div>`;
+    }
+    list.innerHTML = html;
+    list.scrollTop = list.scrollHeight;
+  }
+
+  copyMoves() {
+    if (!this.moves || this.moves.length === 0) {
+      showToast('目前沒有棋譜可複製。');
+      return;
+    }
+    // 格式化棋譜：每行一回合，包含手號
+    let text = '';
+    for (let i = 0; i < this.moves.length; i += 2) {
+      const moveNum = (i / 2) + 1;
+      const black = this.moves[i] || '';
+      const white = this.moves[i + 1] ? ` ${this.moves[i + 1]}` : '';
+      text += `${moveNum}. ${black}${white}\n`;
+    }
+    // 嘗試使用現代瀏覽器 API 複製 📋
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('棋譜已複製到剪貼簿。');
+      }).catch(() => this._copyFallback(text));
+    } else {
+      // 回退方案：使用舊的 execCommand API
+      this._copyFallback(text);
+    }
+  }
+
+  _copyFallback(text) {
+    // 創建一個隱藏的輸入框來處理複製操作 🔧
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'absolute';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      // 執行剪貼板操作
+      document.execCommand('copy');
+      showToast('棋譜已複製到剪貼簿。');
+    } catch (err) {
+      showToast('複製失敗，請手動選取棋譜文字。');
+    }
+    document.body.removeChild(textarea);
+  }
+}
+
+function initGomokuGame() {
+  return new GomokuGame();
+}
+
+{ GomokuGame };
+// #endregion
+
+// ========================================================================
+// ROUTER / MAIN APP LOGIC (Offline Only)
+// ========================================================================
+
+let activeChessGame = null;
+let localChessGame = null;
+let localGomokuGame = null;
+let activeGomokuGame = null;
+
+const menuSection = document.getElementById('game-menu');
+const modeMenuSection = document.getElementById('chess-mode-menu');
+const gomokuModeMenuSection = document.getElementById('gomoku-mode-menu');
+const chessSection = document.getElementById('view-chinese-chess');
+const gomokuSection = document.getElementById('view-gomoku');
+const btnBackMenu = document.getElementById('btn-back-menu');
+
+function hideAllViews() { [menuSection, modeMenuSection, gomokuModeMenuSection, chessSection, gomokuSection].forEach(sec => { if (sec) sec.classList.add('hidden'); }); }
+function showMainLobby() { hideAllViews(); menuSection.classList.remove('hidden'); btnBackMenu.classList.add('hidden'); }
+function showChessModeMenu() { hideAllViews(); modeMenuSection.classList.remove('hidden'); btnBackMenu.classList.remove('hidden'); }
+function showGomokuModeMenu() { hideAllViews(); gomokuModeMenuSection.classList.remove('hidden'); btnBackMenu.classList.remove('hidden'); }
+
+function prepareLocalChessBoard() {
+  teardownGomoku();
+  hideAllViews();
+  chessSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+  const nameBar = document.getElementById('player-name-bar');
+  const specBanner = document.getElementById('spectator-banner');
+  if (nameBar) nameBar.classList.add('hidden');
+  if (specBanner) specBanner.classList.add('hidden');
+  ['btn-restart', 'btn-undo', 'btn-flip-toggle'].forEach(id => { const el = document.getElementById(id); if (el) { el.onclick = null; el.disabled = false; } });
+  if (localChessGame) { try { localChessGame.teardown(); } catch (e) {} localChessGame = null; }
+  activeChessGame = null;
+}
+async function launchChineseChessLocalPvP() {
+  await prepareLocalChessBoard();
+  const flipBtn = document.getElementById('btn-flip-toggle');
+  if (flipBtn) flipBtn.classList.remove('hidden');
+  localChessGame = new GameController();
+  localChessGame.configureHotseat();
+  activeChessGame = localChessGame;
+}
+async function launchChineseChessLocalPvE(difficulty = 'medium') {
+  await prepareLocalChessBoard();
+  const flipBtn = document.getElementById('btn-flip-toggle');
+  if (flipBtn) flipBtn.classList.add('hidden');
+  localChessGame = new GameController();
+  activeChessGame = localChessGame;
+  localChessGame.configureAI({ aiColor: 'b', humanColor: 'r', difficulty });
+}
+
+function teardownGomoku() {
+  const game = activeGomokuGame || localGomokuGame;
+  if (game && typeof game.teardown === 'function') { try { game.teardown(); } catch (e) {} }
+  activeGomokuGame = null;
+  localGomokuGame = null;
+}
+async function launchGomokuLocalPvP() {
+  teardownGomoku();
+  if (activeChessGame) { try { activeChessGame.teardown(); } catch (e) {} activeChessGame = null; }
+  if (localChessGame) { try { localChessGame.teardown(); } catch (e) {} localChessGame = null; }
+  hideAllViews();
+  gomokuSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+  const nameBar = document.getElementById('player-name-bar-gomoku');
+  const specBanner = document.getElementById('spectator-banner-gomoku');
+  if (nameBar) nameBar.classList.add('hidden');
+  if (specBanner) specBanner.classList.add('hidden');
+  const gomokuRecPanel = document.getElementById('gomoku-move-record-panel');
+  if (gomokuRecPanel) gomokuRecPanel.classList.remove('hidden');
+  ['btn-gomoku-restart', 'btn-gomoku-undo'].forEach(id => { const el = document.getElementById(id); if (el) { el.onclick = null; el.disabled = false; } });
+  localGomokuGame = new GomokuGame();
+  activeGomokuGame = localGomokuGame;
+}
+
+// Event Binding
+document.querySelectorAll('.game-card').forEach(card => {
+  card.addEventListener('click', () => {
+    if (card.dataset.game === 'chinese-chess') showChessModeMenu();
+    else if (card.dataset.game === 'gomoku') showGomokuModeMenu();
+  });
+});
+document.querySelectorAll('.mode-card').forEach(card => {
+  card.addEventListener('click', () => {
+    if (card.classList.contains('disabled')) return;
+    const modeType = card.dataset.mode;
+    if (modeType === 'local-pvp') launchChineseChessLocalPvP();
+    else if (modeType === 'local-pve') showAiDifficultyModal();
+    else if (modeType === 'gomoku-local-pvp') launchGomokuLocalPvP();
+  });
+});
+
+btnBackMenu.addEventListener('click', () => {
+  if (!chessSection.classList.contains('hidden')) {
+    if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') activeChessGame.cancelPendingAI();
+    showChessModeMenu();
+  } else if (!gomokuSection.classList.contains('hidden')) {
+    teardownGomoku();
+    showMainLobby();
+  } else {
+    showMainLobby();
+  }
+});
+
+document.getElementById('btn-home').addEventListener('click', () => {
+  if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') activeChessGame.cancelPendingAI();
+  teardownGomoku();
+  showMainLobby();
+});
+
+// AI Difficulty Modal
+const aiDifficultyModal = document.getElementById('ai-difficulty-modal');
+function showAiDifficultyModal() {
+  if (!aiDifficultyModal) { launchChineseChessLocalPvE('medium'); return; }
+  aiDifficultyModal.classList.remove('hidden');
+}
+function hideAiDifficultyModal() { if (aiDifficultyModal) aiDifficultyModal.classList.add('hidden'); }
+if (aiDifficultyModal) {
+  aiDifficultyModal.querySelectorAll('.difficulty-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const difficulty = btn.dataset.difficulty || 'medium';
+      hideAiDifficultyModal();
+      launchChineseChessLocalPvE(difficulty);
+    });
+  });
+  const cancelBtn = document.getElementById('btn-ai-cancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', hideAiDifficultyModal);
+  aiDifficultyModal.addEventListener('click', e => { if (e.target === aiDifficultyModal) hideAiDifficultyModal(); });
+}
+
+// Initial render
+requestAnimationFrame(() => {
+  if (document.getElementById('chess-board')) {
+    // Force a render cycle if on chess board view
+  }
+});
+
+  </script>
+</body>
+</html>

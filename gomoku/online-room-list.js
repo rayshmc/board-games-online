@@ -110,13 +110,14 @@ function cleanAndRenderRooms(snapshot, users, now, container) {
     const createdRecently = now - (room.lastInteraction || 0) < ROOM_CREATE_GRACE_MS;
     const roomStale = now - (room.lastInteraction || 0) > ROOM_STALE_MS;
 
-    // Keep a room as long as ANY associated player (host, seated player or
-    // spectator) has been seen within the grace window. It is only removed once
-    // nobody has been seen for 30s AND the room itself has been idle for 30s,
-    // so switching tabs or a quick reload never wipes a room out from under its
-    // owner.
+    // A room is empty when neither seat nor any spectator remains. A host who
+    // is merely online in the lobby is NOT inside the room, so it must not keep
+    // an empty room alive: delete it promptly once the last occupant leaves.
+    // Fall back to the presence/staleness check for seated players who vanished
+    // without releasing their seat.
+    const roomEmpty = !room.blackPlayer && !room.whitePlayer && Object.keys(spectators).length === 0;
     const nobodyPresent = !blackPresent && !whitePresent && !hostPresent && spectatorCount === 0;
-    if (!createdRecently && nobodyPresent && roomStale) {
+    if (!createdRecently && (roomEmpty || (nobodyPresent && roomStale))) {
       remove(ref(db, `${GOMOKU_ROOMS_ROOT}/${roomId}`)).catch(err => {
         console.error('刪除無人對局桌失敗（可能是 Firebase 寫入規則限制）：', err);
       });

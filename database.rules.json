@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "rooms": {
+      ".read": true,
+      ".write": true
+    },
+    "gomoku-rooms": {
+      ".read": true,
+      ".write": true
+    },
+    "chess_online_users": {
+      ".read": true,
+      ".write": true
+    },
+    "chess_taken_names": {
+      ".read": true,
+      ".write": true
+    },
+    "gomoku_online_users": {
+      ".read": true,
+      ".write": true
+    },
+    "gomoku_taken_names": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

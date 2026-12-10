@@ -48,9 +48,13 @@ export function normalizeHistory(firebaseHistory, size = 15) {
     for (const key of Object.keys(firebaseHistory).sort((a, b) => Number(a) - Number(b))) {
       arr.push(firebaseHistory[key]);
     }
-    return arr.map(s => s && s.board ? { ...s, board: normalizeBoard(s.board, size) } : s);
+    // A snapshot's board can be missing entirely when every cell was null:
+    // Firebase drops null values (so an empty board round-trips as absent).
+    // normalizeBoard() turns that back into a full empty board instead of
+    // leaving `board` as undefined, which set() would reject.
+    return arr.map(s => s ? { ...s, board: normalizeBoard(s.board, size) } : s);
   }
-  return firebaseHistory.map(s => s && s.board ? { ...s, board: normalizeBoard(s.board, size) } : s);
+  return firebaseHistory.map(s => s ? { ...s, board: normalizeBoard(s.board, size) } : s);
 }
 
 // Move record (notation strings) — Firebase may return an object.

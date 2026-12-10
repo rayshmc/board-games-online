@@ -99,6 +99,7 @@ export class ChatPanel {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'chat-input';
+    input.name = 'chat-message';
     input.maxLength = MAX_MESSAGE_LENGTH;
     input.autocomplete = 'off';
     input.placeholder = '輸入訊息...';

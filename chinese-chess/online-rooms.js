@@ -379,14 +379,12 @@ function handleLeaveRoom(skipNavigation = false) {
         updates.status = 'waiting';
       }
 
-      // Other people still watching keep the room alive even if the host leaves.
+      // The room is only kept while at least one person remains inside it
+      // (a seated player or a spectator), regardless of who the host is.
       const otherSpectators = Object.keys(room.spectators || {}).filter(uid => uid !== session.userId);
-
-      const willBeEmpty =
-        (room.hostId === session.userId) &&
-        !room.blackPlayer &&
-        (!room.redPlayer || room.redPlayer.id === session.userId) &&
-        otherSpectators.length === 0;
+      const remainingRed = room.redPlayer && room.redPlayer.id !== session.userId ? room.redPlayer : null;
+      const remainingBlack = room.blackPlayer && room.blackPlayer.id !== session.userId ? room.blackPlayer : null;
+      const willBeEmpty = !remainingRed && !remainingBlack && otherSpectators.length === 0;
 
       if (willBeEmpty) {
         return remove(roomRef);

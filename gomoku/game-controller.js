@@ -151,7 +151,8 @@ class GomokuGame {
     this.lastMove = this.history.length > 0 ? { row: this.history[this.history.length - 1].row, col: this.history[this.history.length - 1].col } : null;
     this.winCells = null;
     this.isGameOver = false;
-    this.turn = last.color === BLACK ? WHITE : BLACK;
+    // After undo, it should be the turn of the player whose move was just undone.
+    this.turn = last.color;
     this.selected = null;
     this.previewMove = null; // Reset preview too
     this.clearOverlay();
