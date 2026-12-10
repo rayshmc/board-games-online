@@ -239,20 +239,20 @@ export function initOnlineGomokuGame(roomData, userId, role) {
     }
 
     makeMove(row, col) {
-      // Call parent makeMove logic first
-      const result = super.makeMove(row, col);
-      if (!result.success) return result;
-
-      // Snapshot the pre-move state and keep a history stack so an accepted
-      // undo can roll back to a well-defined earlier position (online undo
-      // must revert the requester's own move AND the opponent's reply).
-      // Only snapshot on SUCCESSFUL moves to avoid corrupting undo history.
+      // Snapshot the PRE-move state before super.makeMove() mutates the board
+      // and turn. An accepted undo rolls back to this position, so snapshotting
+      // afterwards would store the position we are trying to undo instead.
       const snapshot = {
         board: JSON.parse(JSON.stringify(this.board)),
         turn: this.turn,
         lastMove: this.lastMove || null,
         moveCount: this.moveCount || 0
       };
+
+      const result = super.makeMove(row, col);
+      // Only commit successful moves to the shared undo history.
+      if (!result.success) return result;
+
       const history = Array.isArray(this._stateHistory) ? this._stateHistory.slice() : [];
       history.push(snapshot);
       // Cap to avoid unbounded growth; 60 plies (~30 moves each) is plenty.
@@ -385,16 +385,50 @@ export function initOnlineGomokuGame(roomData, userId, role) {
 
     // After a result is shown, give the players a few seconds to read it, then
     // return everyone to the room (which resets seats + board for a rematch).
+    // The restart button doubles as a manual shortcut: it shows the remaining
+    // seconds and clicking it skips the wait and opens the choose-side screen.
     finishOnlineGame() {
       if (this._finishScheduled) return;
       this._finishScheduled = true;
-      setTimeout(() => {
-        if (typeof window.__onOnlineGomokuGameEnded === 'function') {
-          window.__onOnlineGomokuGameEnded(this.roomId);
-        } else if (typeof window.__returnToOnlineLobby === 'function') {
-          window.__returnToOnlineLobby();
+      this._finishSecondsLeft = 10;
+      this._updateFinishCountdown();
+
+      this._finishCountdownInterval = setInterval(() => {
+        this._finishSecondsLeft -= 1;
+        if (this._finishSecondsLeft > 0) {
+          this._updateFinishCountdown();
+        } else {
+          this.finishOnlineGameNow();
         }
-      }, 10000); // 10 seconds to let players read the result
+      }, 1000);
+    }
+
+    _updateFinishCountdown() {
+      // Spectators cannot act, so leave their disabled button untouched.
+      if (this.role === 'spectator') return;
+      const restartEl = document.getElementById('btn-gomoku-restart');
+      if (!restartEl) return;
+      restartEl.disabled = false;
+      restartEl.textContent = `重新開始（${this._finishSecondsLeft}）`;
+    }
+
+    // Skip the countdown and go straight to the room's choose-side screen.
+    finishOnlineGameNow() {
+      this._clearFinishCountdown();
+      if (this._finishNavigated) return;
+      this._finishNavigated = true;
+      if (typeof window.__onOnlineGomokuGameEnded === 'function') {
+        window.__onOnlineGomokuGameEnded(this.roomId);
+      } else if (typeof window.__returnToOnlineLobby === 'function') {
+        window.__returnToOnlineLobby();
+      }
+    }
+
+    _clearFinishCountdown() {
+      if (this._finishCountdownInterval) {
+        clearInterval(this._finishCountdownInterval);
+        this._finishCountdownInterval = null;
+      }
     }
 
     // Override to show contextual turn messages (Your turn / Opponent's turn)
@@ -440,6 +474,12 @@ export function initOnlineGomokuGame(roomData, userId, role) {
     // Detach all Firebase listeners so a finished board can be safely discarded
     // when we return to the room view.
     teardown() {
+      this._clearFinishCountdown();
+      const restartEl = document.getElementById('btn-gomoku-restart');
+      if (restartEl) {
+        restartEl.textContent = '重開';
+        restartEl.disabled = false;
+      }
       if (this._unsubscribers) {
         this._unsubscribers.forEach(fn => { try { fn(); } catch (e) {} });
         this._unsubscribers = [];
@@ -709,7 +749,15 @@ export function initOnlineGomokuGame(roomData, userId, role) {
       }
 
       if (restartEl) restartEl.onclick = () => {
-        if (this.isGameOver) { showToast('本局已結束，即將回到對局桌。'); return; }
+        if (this.isGameOver) {
+          // During the post-game countdown this is a manual "go now" button.
+          if (this._finishScheduled) {
+            this.finishOnlineGameNow();
+          } else {
+            showToast('本局已結束，即將回到對局桌。');
+          }
+          return;
+        }
         if (confirm('確定要向對手發送「請求重開」嗎？')) {
           this.sendRequest('restart');
           showToast('已發送重開請求，等待對手確認…');

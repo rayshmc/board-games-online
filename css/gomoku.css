@@ -8,7 +8,7 @@
   justify-content: center;
   gap: 12px;
   width: 100%;
-  max-width: max(600px, min(1800px, calc((100vh - 235px) * 0.95)));
+  max-width: max(520px, min(1600px, calc(100vh - 200px)));
   padding: 16px;
   box-sizing: border-box;
   min-height: 0;
@@ -16,21 +16,24 @@
 
 @supports (height: 100dvh) {
   #view-gomoku .gomoku-game-wrapper {
-    max-width: max(600px, min(1800px, calc((100dvh - 235px) * 0.95)));
+    max-width: max(520px, min(1600px, calc(100dvh - 200px)));
   }
 }
 
-/* ONLINE mode: extra width for side panels (move record + spectator/chat).
-   Matches Chinese Chess: base width * 0.95 + 600px for two side columns.
-   Higher specificity (ID + class) to override base #view-gomoku .gomoku-game-wrapper. */
+/* ONLINE mode: extra width for the two side panels (move record + spectator/chat).
+   The +512px keeps the board itself the same size as in local mode (200 + 280 +
+   two 16px gaps + the wrapper's 32px padding); the extra 52px of height reserve
+   covers the online player-name bar so the controls stay above the fold.
+   Higher specificity (ID + class) guarantees it overrides the base
+   #view-gomoku .gomoku-game-wrapper rule. */
 #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
 body.online-gomoku #view-gomoku .gomoku-game-wrapper {
-  max-width: max(600px, min(1800px, calc((100vh - 235px) * 0.95 + 600px)));
+  max-width: max(1032px, min(2112px, calc(100vh - 252px + 512px)));
 }
 @supports (height: 100dvh) {
   #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
   body.online-gomoku #view-gomoku .gomoku-game-wrapper {
-    max-width: max(600px, min(1800px, calc((100dvh - 235px) * 0.95 + 600px)));
+    max-width: max(1032px, min(2112px, calc(100dvh - 252px + 512px)));
   }
 }
 
@@ -217,6 +220,7 @@ body.online-gomoku .player-name-bar .black-side.turn-active {
 body.online-gomoku .player-name-bar .white-side.turn-active {
   background: rgba(240, 240, 240, 0.5);
   box-shadow: 0 0 14px rgba(240, 240, 240, 0.8), inset 0 0 0 2px #e0e0e0;
+  color: #1e261c;
   transform: scale(1.05);
 }
 

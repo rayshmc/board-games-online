@@ -6,6 +6,10 @@ let localChessGame = null;
 // Gomoku controller handles (hoisted so every navigation path can tear them down).
 let localGomokuGame = null;
 let activeGomokuGame = null;
+// Which game's online lobby/room the shared online views belong to. The online
+// lobby and room views are shared between Chinese Chess and Gomoku, so the
+// back button needs this to return to the correct game's mode menu.
+let currentOnlineGame = null;
 
 const menuSection = document.getElementById('game-menu');
 const modeMenuSection = document.getElementById('chess-mode-menu');
@@ -225,6 +229,7 @@ document.querySelectorAll('.mode-card').forEach(card => {
     if (modeType === 'local-pvp') {
       launchChineseChessLocalPvP();
     } else if (modeType === 'online-pvp') {
+      currentOnlineGame = 'chess';
       showOnlineLobby();
       import('./chinese-chess/online.js').then(module => module.initOnlineLobby());
     } else if (modeType === 'local-pve') {
@@ -232,6 +237,7 @@ document.querySelectorAll('.mode-card').forEach(card => {
     } else if (modeType === 'gomoku-local-pvp') {
       launchGomokuLocalPvP();
     } else if (modeType === 'gomoku-online-pvp') {
+      currentOnlineGame = 'gomoku';
       showOnlineLobby();
       import('./gomoku/online.js').then(module => module.initOnlineLobby());
     }
@@ -245,7 +251,13 @@ btnBackMenu.addEventListener('click', () => {
     if (typeof hook === 'function') hook();
     showOnlineLobby();
   } else if (!onlineLobbySection.classList.contains('hidden')) {
-    showChessModeMenu();
+    // The lobby is shared by both games, so go back to the mode menu of the
+    // game whose online lobby was opened (not always Chinese Chess).
+    if (currentOnlineGame === 'gomoku') {
+      showGomokuModeMenu();
+    } else {
+      showChessModeMenu();
+    }
   } else if (!chessSection.classList.contains('hidden')) {
     // An ONLINE board: "返回" goes back to the room browser (lobby list)
     // instead of the mode menu. Leaving mid-game releases the seat and marks
@@ -359,6 +371,7 @@ export function returnToOnlineLobby() {
 }
 
 export async function launchOnlineChess(roomData, userId, role) {
+  currentOnlineGame = 'chess';
   // If a previous online game controller is still alive (e.g. a rematch started
   // very quickly after the last game ended), tear it down first so we don't
   // stack duplicate Firebase listeners on the same room.
@@ -393,6 +406,7 @@ export async function launchOnlineChess(roomData, userId, role) {
 
 // ---- Online Gomoku ---------------------------------------------------------
 export async function launchOnlineGomoku(roomData, userId, role) {
+  currentOnlineGame = 'gomoku';
   if (typeof window.__teardownOnlineGomoku === 'function') {
     try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
     window.__teardownOnlineGomoku = null;
