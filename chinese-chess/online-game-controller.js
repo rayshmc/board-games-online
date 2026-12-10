@@ -219,6 +219,8 @@ export function initOnlineChessGame(roomData, userId, role) {
     // final board snapshot (avoids a race where a later set() wipes the result).
     onTerminal({ winnerColor, winner, reason }) {
       if (this._resultRecorded) return;
+      // Both sides should see the restart button glow once the game is over.
+      this.setRestartAttention(true);
       this._pendingResult = { winner: winnerColor, reason };
       this.updateStatus(`${reason === 'stalemate' ? '困斃' : '絕殺'}！${winner}獲勝！`, 'winner');
       this.triggerOverlay(reason === 'stalemate' ? '困斃！' : '絕殺！', `${winner}勝出`, { persist: true });
@@ -239,6 +241,9 @@ export function initOnlineChessGame(roomData, userId, role) {
       this._appliedResultKey = resultKey;
       this._resultRecorded = true;
       this.isGameOver = true;
+      // The opponent (and any spectator) reaches the result through Firebase;
+      // make their restart button glow too.
+      this.setRestartAttention(true);
 
       let title, subtitle;
       if (result === 'draw' || result.outcome === 'draw' || result.reason === 'draw') {

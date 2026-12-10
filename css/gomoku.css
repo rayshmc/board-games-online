@@ -1,6 +1,9 @@
 /* #region CELL 10: 五子棋 UI 佈局與回合指示器樣式 */
-/* Gomoku header sits vertically above the board container, with status bar centered.
-   Matches Chinese Chess layout: width scales with viewport, extra width in online mode. */
+/* Local mode: the move-record panel is absolutely positioned in the left margin
+   (see below), so it does not consume layout width. The wrapper therefore only
+   needs to reserve the same 252px of vertical chrome as online mode, leaving the
+   board itself at 100vh - 284px in both modes (the 32px wrapper padding plus the
+   252px chrome). Keeping the wrapper centered keeps the board centered too. */
 #view-gomoku .gomoku-game-wrapper {
   display: flex;
   flex-direction: column;
@@ -8,7 +11,7 @@
   justify-content: center;
   gap: 12px;
   width: 100%;
-  max-width: max(520px, min(1600px, calc(100vh - 200px)));
+  max-width: max(520px, min(1600px, calc(100vh - 252px)));
   padding: 16px;
   box-sizing: border-box;
   min-height: 0;
@@ -16,14 +19,16 @@
 
 @supports (height: 100dvh) {
   #view-gomoku .gomoku-game-wrapper {
-    max-width: max(520px, min(1600px, calc(100dvh - 200px)));
+    max-width: max(520px, min(1600px, calc(100dvh - 252px)));
   }
 }
 
-/* ONLINE mode: extra width for the two side panels (move record + spectator/chat).
-   The +512px keeps the board itself the same size as in local mode (200 + 280 +
-   two 16px gaps + the wrapper's 32px padding); the extra 52px of height reserve
-   covers the online player-name bar so the controls stay above the fold.
+/* ONLINE mode: the wrapper carries BOTH side panels (move record 200px +
+   spectator/chat 280px + two 16px gaps + 32px wrapper padding = 544px), i.e.
+   512px of panels/gaps beyond the bare board. The local wrapper has no layout
+   panel (the record panel floats in the margin), so this rule is 512px wider
+   than the local one, and the board itself stays at the same 100vh - 284px in
+   both modes.
    Higher specificity (ID + class) guarantees it overrides the base
    #view-gomoku .gomoku-game-wrapper rule. */
 #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
@@ -45,7 +50,7 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 }
 
 /* Use the shared flex layout from record.css for board-and-record:
-   order 1: move-record-panel (left)
+   order 1: move-record-panel (left, absolutely positioned in local mode)
    order 2: board-container (center)
    order 3: online-side-column (right) */
 #view-gomoku .board-and-record {
@@ -57,6 +62,8 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
   min-height: 0;
   /* Stretch to fill wrapper width despite align-items: center on parent */
   align-self: stretch;
+  /* Anchor for the absolutely positioned local move-record panel. */
+  position: relative;
 }
 
 #view-gomoku .board-and-record .board-container {
@@ -66,10 +73,17 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
   order: 2;
 }
 
-/* Move-record side panel (LEFT) */
+/* Move-record panel. In local mode it floats to the LEFT of the board (outside
+   the flex flow) so the board stays centered on the page. Online mode restores
+   it to a normal in-row panel below. */
 #view-gomoku .move-record-panel {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  margin-right: 16px;
+  width: 200px;
+  max-height: 40vh;
   flex: 0 0 200px;
-  max-height: 62vh;
   display: flex;
   flex-direction: column;
   background: rgba(0, 0, 0, 0.35);
@@ -96,6 +110,10 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
     flex-wrap: wrap;
   }
   #view-gomoku .move-record-panel {
+    position: static;
+    right: auto;
+    width: 100%;
+    margin-right: 0;
     flex: 1 1 100%;
     max-width: min(100%, 480px);
     max-height: 24vh;
@@ -105,6 +123,21 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
     flex: 1 1 100%;
     max-height: none;
     order: 4;
+  }
+}
+
+/* Online mode on desktop keeps the record panel inside the flex row, to the left
+   of the board, because the wrapper is widened to fit both side panels. */
+@media (min-width: 1101px) {
+  #view-gomoku.body-online-gomoku .move-record-panel,
+  body.online-gomoku #view-gomoku .move-record-panel {
+    position: static;
+    right: auto;
+    width: 200px;
+    margin-right: 0;
+    flex: 0 0 200px;
+    max-height: 62vh;
+    order: 1;
   }
 }
 
