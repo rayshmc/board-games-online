@@ -49,23 +49,39 @@ export class BoardRenderer {
   }
 
   resize() {
-    const parent = this.canvas.parentElement;
-    let width = parent ? parent.getBoundingClientRect().width : 0;
-    // Fall back to an explicit width if the container has not been laid out yet.
+    // Use the canvas's own bounding rect as the authoritative size.
+    // This MUST match the click handler's `canvas.getBoundingClientRect()`
+    // to ensure click coordinates align with the renderer's coordinate system.
+    // Use BOTH width and height from the rect to avoid aspect-ratio rounding mismatches.
+    const rect = this.canvas.getBoundingClientRect();
+    let width = rect.width || 0;
+    let height = rect.height || 0;
+
+    // Fallbacks only if the canvas has no layout yet (e.g., hidden view).
     if (!width) {
       width = this.canvas.clientWidth || 0;
     }
-    // Last resort: if the container is hidden/unmeasured (0), use a sane
-    // default so the board is never blank/collapsed. A ResizeObserver tick
-    // will correct the size once the element gets real dimensions.
+    if (!height) {
+      height = this.canvas.clientHeight || 0;
+    }
+    const parent = this.canvas.parentElement;
+    if (!width && parent) {
+      width = parent.getBoundingClientRect().width || 0;
+    }
+    if (!height && parent) {
+      height = parent.getBoundingClientRect().height || 0;
+    }
+    // Last resort fallback so the board is never blank.
     let usedFallback = false;
     if (!width) {
       width = 360;
       usedFallback = true;
     }
+    if (!height) {
+      height = width * (10 / 9); // Chess board is 9:10
+    }
 
     const dpr = window.devicePixelRatio || 1;
-    const height = width * (10 / 9);
 
     // Reset any previous transform before applying DPR scale, otherwise
     // repeated resize() calls (invoked every render) compound the scale.
@@ -76,8 +92,11 @@ export class BoardRenderer {
 
     this.cssWidth = width;
     this.cssHeight = height;
-    this.padding = width * 0.08;
-    this.cellSize = (width - this.padding * 2) / 8;
+    // Padding is 8% of the SHORTER dimension to keep grid centered on non-ideal layouts
+    const refSize = Math.min(width, height);
+    this.padding = refSize * 0.08;
+    // Cell size based on the shorter dimension to fit the grid (8 cells for 9 lines)
+    this.cellSize = (refSize - this.padding * 2) / 8;
     return !usedFallback;
   }
 

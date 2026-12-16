@@ -68,7 +68,7 @@
   display: flex;
   gap: 16px;
   align-items: flex-start;
-  justify-content: center;
+  /* Remove justify-content: center so board can be centered independently */
   width: 100%;
   min-height: 0;
 }
@@ -78,6 +78,8 @@
   min-width: 0;
   max-width: 100%;
   order: 2;
+  /* Center the board within its flex space */
+  margin: 0 auto;
 }
 
 /* Move-record side panel (LEFT) */
@@ -116,7 +118,7 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: 8px 10px;
-  overflow-y: auto;
+  overflow: auto; /* Allow both x and y scrolling; x-scroll prevents text overflow on narrow screens */
   font-family: "Kaiti SC", "KaiTi", monospace;
   font-size: 1.05rem;
   line-height: 1.6;
@@ -126,7 +128,7 @@
   display: grid;
   grid-template-columns: 2.4em 1fr 1fr;
   gap: 6px;
-  white-space: nowrap;
+  /* white-space: nowrap removed to allow text wrapping on narrow screens */
 }
 .move-record-list .mv-no { color: #999; }
 .move-record-list .mv-red { color: #ff8a80; }
@@ -161,14 +163,102 @@
   .online-side-column { order: 3; }
 }
 
-/* Narrow screens: stack the record panel UNDER the board full-width. */
+/* Mobile (<=720px): Stack panels vertically under board. Order: Chat first, then Record. */
 @media (max-width: 720px) {
-  .board-and-record { flex-direction: column; align-items: center; }
-  .move-record-panel {
-    flex: 0 0 auto;
+  .board-and-record {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* Chat/side column first (order 1) */
+  .board-and-record .online-side-column,
+  #view-gomoku .board-and-record .online-side-column {
+    order: 1;
+    width: 100%;
+    max-height: 30vh;
+    min-height: 0;
+  }
+  /* Record panel second (order 2) */
+  .board-and-record .move-record-panel,
+  #view-gomoku .board-and-record .move-record-panel {
+    order: 2;
     width: 100%;
     max-height: 24vh;
+    min-height: 0;
   }
-  .move-record-list { font-size: 1rem; }
+  /* Board stays on top (order 0 via base CSS) */
+  .board-and-record .board-container {
+    order: 0;
+    width: 100%;
+  }
+}
+
+/* Very narrow screens: stack move record columns vertically to prevent overflow.
+   Layout: "1. BlackMove" on first line, "WhiteMove" indented on second line. */
+@media (max-width: 480px) {
+  .move-record-list .mv-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    gap: 2px 4px;
+    /* Grid areas:
+       mv-no + mv-black on row 1
+       mv-white on row 2 (spans both columns) */
+  }
+  .move-record-list .mv-no {
+    font-weight: bold;
+    color: #999;
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .move-record-list .mv-black {
+    color: #80cbc4;
+    grid-row: 1;
+    grid-column: 2;
+    padding-left: 0.5em;
+  }
+  .move-record-list .mv-red {
+    color: #ff8a80;
+    grid-row: 1;
+    grid-column: 2;
+    padding-left: 0.5em;
+  }
+  .move-record-list .mv-white {
+    color: #f0f0f0;
+    grid-row: 2;
+    grid-column: 1 / -1; /* span both columns */
+    padding-left: 2.5em; /* align under black/white move text */
+    margin-top: 2px;
+  }
+  /* For Gomoku (black/white) - mv-red is not used, mv-black is first move */
+  /* Handled by responsive layout; no empty ruleset needed */
+}
+
+/* Mobile (<=720px): Stack panels vertically under board. Order: Chat first, then Record. */
+@media (max-width: 720px) {
+  .board-and-record {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* Chat/side column first (order 1) */
+  .board-and-record .online-side-column,
+  #view-gomoku .board-and-record .online-side-column {
+    order: 1;
+    width: 100%;
+    max-height: 30vh;
+    min-height: 0;
+  }
+  /* Record panel second (order 2) */
+  .board-and-record .move-record-panel,
+  #view-gomoku .board-and-record .move-record-panel {
+    order: 2;
+    width: 100%;
+    max-height: 24vh;
+    min-height: 0;
+  }
+  /* Board stays on top (order 0 via base CSS) */
+  .board-and-record .board-container {
+    order: 0;
+    width: 100%;
+  }
 }
 /* #endregion */

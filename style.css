@@ -1,12 +1,9 @@
-/* Stylesheet entry point.
-   The rules were split into small, ordered modules under css/ so each file
-   stays focused. @import order is significant: it must match the original
-   single-file order so the cascade (especially the responsive overrides) is
-   preserved. */
-@import url('css/base.css');
-@import url('css/game.css');
-@import url('css/online.css');
-@import url('css/chat.css');
-@import url('css/mobile.css');
-@import url('css/record.css');
-@import url('css/gomoku.css');
+/* Stylesheet entry point - Modern Responsive Version
+   Uses single consolidated CSS with modern units:
+   - 100dvh / 100vw for viewport-relative sizing
+   - vmin for board sizing (fits both orientations)
+   - fr / grid for flexible layouts
+   - cqw for container-relative typography
+   - rem for accessible UI controls
+*/
+@import url('css/responsive-modern.css');

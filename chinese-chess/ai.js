@@ -26,14 +26,18 @@ const PIECE_VALUE = {
 const MATE_SCORE = 900000;
 
 // Difficulty presets.
-//   maxDepth – plies searched (iterative deepening starts at 1)
-//   timeMs   – wall-clock budget; if exceeded the previous depth's move is used
-//   noise    – random score jitter, so weaker levels do not repeat one line
-//   random   – "easy" just plays a random legal move (with a capture bias)
+//   maxDepth      – plies searched (iterative deepening starts at 1)
+//   timeMs        – wall-clock budget; if exceeded the previous depth's move is used
+//   useQuiescence – whether to run capture-only quiescence search (prevents horizon effect)
+//   useTT         – whether to use transposition table (caches positions for speed)
+//   moveOrdering  – 'none' | 'captures' | 'full' — how to sort moves for alpha-beta
 const DIFFICULTY = {
-  easy:   { maxDepth: 2, timeMs: 80,   noise: 90, random: true },
-  medium: { maxDepth: 3, timeMs: 600,  noise: 14, random: false },
-  hard:   { maxDepth: 4, timeMs: 1200, noise: 0,  random: false }
+  // Easy: plays legal moves, avoids immediate blunders, but no deep tactics
+  easy:   { maxDepth: 3, timeMs: 300,  useQuiescence: true,  useTT: true,  moveOrdering: 'captures' },
+  // Medium: competent club-level play, sees 2-3 move tactics
+  medium: { maxDepth: 4, timeMs: 800,  useQuiescence: true,  useTT: true,  moveOrdering: 'full' },
+  // Hard: strong tactical play, deeper search with full pruning
+  hard:   { maxDepth: 5, timeMs: 1500, useQuiescence: true,  useTT: true,  moveOrdering: 'full' }
 };
 
 const PALACE_ROWS = { r: [7, 9], b: [0, 2] };
@@ -49,6 +53,38 @@ function isInPalace(row, col, color) {
   if (col < 3 || col > 5) return false;
   const [r0, r1] = PALACE_ROWS[color];
   return row >= r0 && row <= r1;
+}
+
+// Generate a simple hash for the board position (for repetition detection)
+// Uses a simplified Zobrist-like hashing
+export function hashBoard(board, color) {
+  let hash = 0;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const piece = board[r][c];
+      if (piece) {
+        // Simple hash combining piece type, color, and position
+        const pieceHash = piece.charCodeAt(0) * 100 + piece.charCodeAt(2) * 10 + r * 9 + c;
+        hash = ((hash << 5) - hash) + pieceHash; // hash * 31 + pieceHash
+        hash |= 0; // Convert to 32-bit integer
+      }
+    }
+  }
+  // Include side to move in hash
+  hash = ((hash << 5) - hash) + (color === RED ? 1 : 2);
+  return hash;
+}
+
+// Check if the current position has occurred 3 times (threefold repetition)
+// history is an array of hashes from previous positions (INCLUDING the current position)
+function isThreefoldRepetition(board, color, history) {
+  const currentHash = hashBoard(board, color);
+  let count = 0;
+  for (const h of history) {
+    if (h === currentHash) count++;
+    if (count >= 3) return true; // 3 total occurrences = threefold repetition
+  }
+  return false;
 }
 // #endregion
 
@@ -343,7 +379,7 @@ export function generateLegalMoves(board, color) {
 }
 // #endregion
 
-// #region CELL 4: 置換表外的 Alpha-Beta 搜尋 (negamax + quiescence)
+// #region CELL 4: Alpha-Beta 搜尋 with Transposition Table (negamax + quiescence)
 function toPublicMove(m) {
   return {
     from: { row: m.fr, col: m.fc },
@@ -373,9 +409,39 @@ function outOfTime(ctx) {
   return ctx.aborted;
 }
 
+// Transposition table entry
+const TT_FLAG_EXACT = 0;
+const TT_FLAG_ALPHA = 1;
+const TT_FLAG_BETA = 2;
+
+class TranspositionTable {
+  constructor(maxSize = 50000) {
+    this.table = new Map();
+    this.maxSize = maxSize;
+  }
+  
+  get(key) {
+    return this.table.get(key);
+  }
+  
+  set(key, depth, score, flag, bestMove) {
+    // Simple size management - clear if too large
+    if (this.table.size >= this.maxSize) {
+      // Remove oldest entries (first 10%)
+      const keysToDelete = Array.from(this.table.keys()).slice(0, this.maxSize * 0.1);
+      for (const k of keysToDelete) this.table.delete(k);
+    }
+    this.table.set(key, { depth, score, flag, bestMove });
+  }
+  
+  clear() {
+    this.table.clear();
+  }
+}
+
 // Captures-only extension: avoids stopping the search right after a piece was
 // won or lost (classic horizon effect).
-function quiesce(board, color, alpha, beta, ctx, qDepth) {
+function quiesce(board, color, alpha, beta, ctx, qDepth, tt, history) {
   if (outOfTime(ctx)) return 0;
 
   const standPat = evaluateBoard(board, color);
@@ -388,7 +454,15 @@ function quiesce(board, color, alpha, beta, ctx, qDepth) {
 
   for (const m of captures) {
     makeMove(board, m);
-    const score = -quiesce(board, opposite(color), -beta, -alpha, ctx, qDepth + 1);
+    
+    // Check for repetition after making the move
+    const newHistory = [...history, hashBoard(board, opposite(color))];
+    if (isThreefoldRepetition(board, opposite(color), newHistory)) {
+      unmakeMove(board, m);
+      return 0; // Draw score for repetition
+    }
+    
+    const score = -quiesce(board, opposite(color), -beta, -alpha, ctx, qDepth + 1, tt, newHistory);
     unmakeMove(board, m);
     if (ctx.aborted) return 0;
     if (score >= beta) return score;
@@ -398,9 +472,28 @@ function quiesce(board, color, alpha, beta, ctx, qDepth) {
   return alpha;
 }
 
-function negamax(board, color, depth, alpha, beta, ply, ctx) {
+function negamax(board, color, depth, alpha, beta, ply, ctx, tt, history, cfg) {
   if (outOfTime(ctx)) return 0;
-  if (depth <= 0) return quiesce(board, color, alpha, beta, ctx, 0);
+  
+  // Transposition table lookup (only if enabled)
+  if (tt) {
+    const boardHash = hashBoard(board, color);
+    const ttEntry = tt.get(boardHash);
+    if (ttEntry && ttEntry.depth >= depth) {
+      if (ttEntry.flag === TT_FLAG_EXACT) return ttEntry.score;
+      if (ttEntry.flag === TT_FLAG_ALPHA && ttEntry.score <= alpha) return ttEntry.score;
+      if (ttEntry.flag === TT_FLAG_BETA && ttEntry.score >= beta) return ttEntry.score;
+    }
+  }
+  
+  if (depth <= 0) {
+    if (cfg.useQuiescence) {
+      return quiesce(board, color, alpha, beta, ctx, 0, tt, history);
+    } else {
+      // Easy mode: static evaluation only (no quiescence = horizon effect)
+      return evaluateBoard(board, color);
+    }
+  }
 
   const moves = generateMoves(board, color, true);
   if (moves.length === 0) {
@@ -408,19 +501,51 @@ function negamax(board, color, depth, alpha, beta, ply, ctx) {
     // or stalemate (困斃). Prefer faster mates.
     return -MATE_SCORE + ply;
   }
+  // Always order moves for alpha-beta efficiency
   orderMoves(moves);
 
   let best = -Infinity;
+  let bestMove = null;
+  let originalAlpha = alpha;
+
   for (const m of moves) {
     makeMove(board, m);
-    const score = -negamax(board, opposite(color), depth - 1, -beta, -alpha, ply + 1, ctx);
+    
+    // Check for repetition
+    const newHistory = [...history, hashBoard(board, opposite(color))];
+    if (isThreefoldRepetition(board, opposite(color), newHistory)) {
+      unmakeMove(board, m);
+      // Repetition is a draw - score of 0
+      if (0 > best) {
+        best = 0;
+        bestMove = m;
+      }
+      if (0 > alpha) alpha = 0;
+      if (alpha >= beta) break;
+      continue;
+    }
+    
+    const score = -negamax(board, opposite(color), depth - 1, -beta, -alpha, ply + 1, ctx, tt, newHistory, cfg);
     unmakeMove(board, m);
     if (ctx.aborted) return 0;
 
-    if (score > best) best = score;
+    if (score > best) {
+      best = score;
+      bestMove = m;
+    }
     if (best > alpha) alpha = best;
     if (alpha >= beta) break; // beta cutoff
   }
+  
+  // Store in transposition table (only if enabled)
+  if (tt) {
+    let flag = TT_FLAG_EXACT;
+    if (best <= originalAlpha) flag = TT_FLAG_ALPHA;
+    else if (best >= beta) flag = TT_FLAG_BETA;
+    const boardHash = hashBoard(board, color);
+    tt.set(boardHash, depth, best, flag, bestMove);
+  }
+  
   return best;
 }
 
@@ -430,7 +555,7 @@ export function getAIMove(board, color, difficulty = 'medium') {
   return findBestMove(board, color, difficulty);
 }
 
-export function findBestMove(board, color, difficulty = 'medium') {
+export function findBestMove(board, color, difficulty = 'medium', history = []) {
   const cfg = DIFFICULTY[difficulty] || DIFFICULTY.medium;
 
   // Search on a private copy so a bug can never corrupt the live board.
@@ -439,18 +564,24 @@ export function findBestMove(board, color, difficulty = 'medium') {
   if (rootMoves.length === 0) return null;
   if (rootMoves.length === 1) return toPublicMove(rootMoves[0]);
 
-  // "Easy" — random move, but it still grabs a free capture most of the time so
-  // blundering a piece is punished.
-  if (cfg.random) {
-    const captures = rootMoves.filter((m) => m.captured);
-    const pool = captures.length > 0 && Math.random() < 0.6 ? captures : rootMoves;
-    return toPublicMove(pool[Math.floor(Math.random() * pool.length)]);
+  // Apply move ordering based on difficulty
+  if (cfg.moveOrdering === 'captures') {
+    // Only sort captures first (faster, less effective pruning)
+    rootMoves.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
+  } else if (cfg.moveOrdering === 'full') {
+    // Full MVV-LVA ordering (best pruning)
+    orderMoves(rootMoves);
   }
+  // 'none' = no ordering (easy mode)
 
-  orderMoves(rootMoves);
   const ctx = { deadline: Date.now() + cfg.timeMs, nodes: 0, aborted: false };
+  const tt = cfg.useTT ? new TranspositionTable() : null;
+
+  // Build initial history with current position
+  const initialHistory = [...history, hashBoard(board, color)];
 
   let bestMove = rootMoves[0];
+  let bestMoveScore = -Infinity;
 
   for (let depth = 1; depth <= cfg.maxDepth; depth++) {
     const moves = rootMoves.slice();
@@ -467,12 +598,23 @@ export function findBestMove(board, color, difficulty = 'medium') {
 
     for (const m of moves) {
       makeMove(work, m);
-      let score = -negamax(work, opposite(color), depth - 1, -Infinity, -alpha, 1, ctx);
+      
+      // Check for immediate repetition
+      const newHistory = [...initialHistory, hashBoard(work, opposite(color))];
+      let repetitionPenalty = 0;
+      if (isThreefoldRepetition(work, opposite(color), newHistory)) {
+        repetitionPenalty = -500; // Penalize repetition heavily
+      }
+      
+      // Pass config to negamax for conditional features
+      let score = -negamax(work, opposite(color), depth - 1, -Infinity, -alpha, 1, ctx, tt, newHistory, cfg);
       unmakeMove(work, m);
       if (ctx.aborted) break;
 
-      if (cfg.noise) score += (Math.random() * 2 - 1) * cfg.noise;
+      score += repetitionPenalty;
 
+      // Deterministic tie-breaking: prefer first move on equal scores
+      // (no random noise — variety comes from different search depths)
       if (score > bestScore) {
         bestScore = score;
         bestThisDepth = m;
@@ -482,7 +624,10 @@ export function findBestMove(board, color, difficulty = 'medium') {
 
     // Discard a partial iteration (its scores are unreliable).
     if (ctx.aborted) break;
-    if (bestThisDepth) bestMove = bestThisDepth;
+    if (bestThisDepth) {
+      bestMove = bestThisDepth;
+      bestMoveScore = bestScore;
+    }
     // A forced win was found; deeper search cannot improve on it.
     if (bestScore >= MATE_SCORE - 1000) break;
   }

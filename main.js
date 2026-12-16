@@ -1,4 +1,7 @@
 // #region CELL 1: 路由管理與畫面切換控制
+// Initialize Firebase first (bundled via npm, not CDN)
+import './shared/firebase-init.js';
+
 let activeChessGame = null;
 // Separate handle for the local (hotseat) controller so it can be torn down
 // even after `activeChessGame` has been taken over by an online controller.
@@ -11,7 +14,7 @@ let activeGomokuGame = null;
 // back button needs this to return to the correct game's mode menu.
 let currentOnlineGame = null;
 
-const menuSection = document.getElementById('game-menu');
+const menuSection = document.getElementById('main-content');
 const modeMenuSection = document.getElementById('chess-mode-menu');
 const gomokuModeMenuSection = document.getElementById('gomoku-mode-menu');
 const onlineLobbySection = document.getElementById('view-online-lobby');
@@ -51,7 +54,13 @@ function showOnlineLobby() {
   hideAllViews();
   onlineLobbySection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
-  document.body.classList.remove('online-chess');
+  // Add body class for online mode visual framing
+  document.body.classList.remove('online-chess', 'online-gomoku');
+  if (currentOnlineGame === 'chess') {
+    document.body.classList.add('online-chess');
+  } else if (currentOnlineGame === 'gomoku') {
+    document.body.classList.add('online-gomoku');
+  }
 }
 
 function showRoomView() {
@@ -146,6 +155,27 @@ async function launchChineseChessLocalPvE(difficulty = 'medium') {
 }
 
 // ---------------------------------------------------------------------------
+// Clean up the current online game's session (presence, lobby listeners, room)
+// ---------------------------------------------------------------------------
+async function cleanupCurrentOnlineGame() {
+  // Stop presence heartbeat and release username claim
+  if (typeof window.__leaveOnlineRoom === 'function') {
+    try { window.__leaveOnlineRoom(); } catch (e) { /* ignore */ }
+  }
+  // Clear online session (shared between chess and gomoku via online-shared context)
+  try {
+    const { getSession } = await import('./online-shared/online-context.js');
+    const session = getSession();
+    session.username = '';
+    session.roomId = null;
+    session.role = null;
+    session.spectatorEntryActive = false;
+    session.roomUnsubscribe = null;
+  } catch (e) { /* ignore */ }
+  currentOnlineGame = null;
+}
+
+// ---------------------------------------------------------------------------
 // Local Gomoku (hotseat) match
 // ---------------------------------------------------------------------------
 function teardownGomoku() {
@@ -189,10 +219,6 @@ async function launchGomokuLocalPvP() {
   if (specBanner) specBanner.classList.add('hidden');
   if (sideColumn) sideColumn.classList.add('hidden');
 
-  // Show Gomoku move record panel alongside the board
-  const gomokuRecPanel = document.getElementById('gomoku-move-record-panel');
-  if (gomokuRecPanel) gomokuRecPanel.classList.remove('hidden');
-
   // Clear leftover handlers
   ['btn-gomoku-restart', 'btn-gomoku-undo', 'btn-surrender-gomoku', 'btn-draw-gomoku'].forEach(id => {
     const el = document.getElementById(id);
@@ -223,20 +249,31 @@ document.querySelectorAll('.game-card').forEach(card => {
 });
 
 document.querySelectorAll('.mode-card').forEach(card => {
-  card.addEventListener('click', () => {
+  card.addEventListener('click', async () => {
     if (card.classList.contains('disabled')) return;
     const modeType = card.dataset.mode;
     if (modeType === 'local-pvp') {
+      await cleanupCurrentOnlineGame();
       launchChineseChessLocalPvP();
     } else if (modeType === 'online-pvp') {
+      // If switching from Gomoku online, clean up first
+      if (currentOnlineGame === 'gomoku') {
+        await cleanupCurrentOnlineGame();
+      }
       currentOnlineGame = 'chess';
       showOnlineLobby();
       import('./chinese-chess/online.js').then(module => module.initOnlineLobby());
     } else if (modeType === 'local-pve') {
+      await cleanupCurrentOnlineGame();
       showAiDifficultyModal();
     } else if (modeType === 'gomoku-local-pvp') {
+      await cleanupCurrentOnlineGame();
       launchGomokuLocalPvP();
     } else if (modeType === 'gomoku-online-pvp') {
+      // If switching from Chess online, clean up first
+      if (currentOnlineGame === 'chess') {
+        await cleanupCurrentOnlineGame();
+      }
       currentOnlineGame = 'gomoku';
       showOnlineLobby();
       import('./gomoku/online.js').then(module => module.initOnlineLobby());
@@ -244,7 +281,7 @@ document.querySelectorAll('.mode-card').forEach(card => {
   });
 });
 
-btnBackMenu.addEventListener('click', () => {
+btnBackMenu.addEventListener('click', async () => {
   if (roomSection && !roomSection.classList.contains('hidden')) {
     // Leaving an online room view: release seat / delete empty room, then lobby.
     const hook = window.__leaveOnlineRoom;
@@ -253,7 +290,10 @@ btnBackMenu.addEventListener('click', () => {
   } else if (!onlineLobbySection.classList.contains('hidden')) {
     // The lobby is shared by both games, so go back to the mode menu of the
     // game whose online lobby was opened (not always Chinese Chess).
-    if (currentOnlineGame === 'gomoku') {
+    // Clean up the online session (presence, listeners) when leaving the lobby.
+    const gameToReturn = currentOnlineGame; // Save before cleanup clears it
+    await cleanupCurrentOnlineGame();
+    if (gameToReturn === 'gomoku') {
       showGomokuModeMenu();
     } else {
       showChessModeMenu();
@@ -302,7 +342,7 @@ btnBackMenu.addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-home').addEventListener('click', () => {
+document.getElementById('btn-home').addEventListener('click', async () => {
   if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
     activeChessGame.cancelPendingAI();
   }
@@ -321,6 +361,8 @@ document.getElementById('btn-home').addEventListener('click', () => {
     const hook = window.__leaveOnlineRoom;
     if (typeof hook === 'function') hook();
   }
+  // Clean up any online session (presence, lobby listeners) from either game
+  await cleanupCurrentOnlineGame();
   teardownGomoku();
   showMainLobby();
 });
@@ -344,9 +386,10 @@ function hideAiDifficultyModal() {
 if (aiDifficultyModal) {
   // Picking a level starts the match immediately with that difficulty.
   aiDifficultyModal.querySelectorAll('.difficulty-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const difficulty = btn.dataset.difficulty || 'medium';
       hideAiDifficultyModal();
+      await cleanupCurrentOnlineGame();
       launchChineseChessLocalPvE(difficulty);
     });
   });

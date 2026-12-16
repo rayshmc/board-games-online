@@ -51,22 +51,37 @@ export class BoardRenderer {
   }
 
   resize() {
-    const parent = this.canvas.parentElement;
-    let width = parent ? parent.getBoundingClientRect().width : 0;
+    // Use the canvas's own bounding rect as the authoritative size.
+    // This MUST match the click handler's `canvas.getBoundingClientRect()`
+    // to ensure click coordinates align with the renderer's coordinate system.
+    // Use BOTH width and height from the rect to avoid aspect-ratio rounding mismatches.
+    const rect = this.canvas.getBoundingClientRect();
+    let width = rect.width || 0;
+    let height = rect.height || 0;
+
+    // Fallbacks only if the canvas has no layout yet (e.g., hidden view).
     if (!width) {
       width = this.canvas.clientWidth || 0;
     }
-    // If the parent hasn't laid out yet, try the canvas's own bounding rect.
-    if (!width) {
-      width = this.canvas.getBoundingClientRect().width || 0;
+    if (!height) {
+      height = this.canvas.clientHeight || 0;
+    }
+    const parent = this.canvas.parentElement;
+    if (!width && parent) {
+      width = parent.getBoundingClientRect().width || 0;
+    }
+    if (!height && parent) {
+      height = parent.getBoundingClientRect().height || 0;
     }
     // Last resort fallback so the board is never blank.
     if (!width) {
       width = 360;
     }
+    if (!height) {
+      height = width; // Gomoku is square
+    }
 
     const dpr = window.devicePixelRatio || 1;
-    const height = width;
 
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.canvas.width = Math.round(width * dpr);
@@ -75,8 +90,11 @@ export class BoardRenderer {
 
     this.cssWidth = width;
     this.cssHeight = height;
-    this.padding = width * 0.06;
-    this.cellSize = (width - this.padding * 2) / (BOARD_SIZE - 1);
+    // Padding is 6% of the SHORTER dimension to keep grid centered on non-square layouts
+    const refSize = Math.min(width, height);
+    this.padding = refSize * 0.06;
+    // Cell size based on the shorter dimension to fit the grid
+    this.cellSize = (refSize - this.padding * 2) / (BOARD_SIZE - 1);
     return true;
   }
 

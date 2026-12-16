@@ -103,6 +103,30 @@ class SoundEffects {
       osc.stop(now + idx * 0.12 + 0.3);
     });
   }
+
+  // 5. 和局音效 (Draw Sound) - neutral, slightly descending
+  playDraw() {
+    this.init();
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 440, 392, 349.23]; // C5, A4, G4, F4 - descending
+
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.15);
+
+      gain.gain.setValueAtTime(0.25, now + idx * 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.15 + 0.25);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(now + idx * 0.15);
+      osc.stop(now + idx * 0.15 + 0.25);
+    });
+  }
 }
 
 export const sounds = new SoundEffects();

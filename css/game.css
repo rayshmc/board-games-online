@@ -28,6 +28,29 @@ body.online-chess .game-wrapper {
   max-width: max(500px, min(1800px, calc((100vh - 220px) * 0.95 + 600px)));
   box-sizing: border-box;
 }
+
+/* LOCAL mode: board + move record panel only. Give extra width so board
+   can scale up without being squeezed by the record panel. */
+body:not(.online-chess):not(.online-gomoku) .game-wrapper {
+  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95 + 200px)));
+  box-sizing: border-box;
+}
+
+/* LOCAL Gomoku mode: same treatment */
+body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
+  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95 + 200px)));
+  box-sizing: border-box;
+}
+
+/* Dynamic viewport height support for local modes */
+@supports (height: 100dvh) {
+  body:not(.online-chess):not(.online-gomoku) .game-wrapper {
+    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95 + 200px)));
+  }
+  body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
+    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95 + 200px)));
+  }
+}
 @supports (height: 100dvh) {
   body.online-chess .game-wrapper {
     max-width: max(500px, min(1800px, calc((100dvh - 220px) * 0.95 + 600px)));

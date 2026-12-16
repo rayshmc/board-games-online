@@ -1,17 +1,17 @@
 /* #region CELL 10: 五子棋 UI 佈局與回合指示器樣式 */
 /* Local mode: the move-record panel is absolutely positioned in the left margin
    (see below), so it does not consume layout width. The wrapper therefore only
-   needs to reserve the same 252px of vertical chrome as online mode, leaving the
-   board itself at 100vh - 284px in both modes (the 32px wrapper padding plus the
-   252px chrome). Keeping the wrapper centered keeps the board centered too. */
+   needs to reserve the same 336px of vertical chrome as online mode, leaving the
+   board itself at 100vh - 368px in both modes (the 32px wrapper padding plus the
+   336px chrome). Keeping the wrapper centered keeps the board centered too. */
 #view-gomoku .gomoku-game-wrapper {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 12px;
   width: 100%;
-  max-width: max(520px, min(1600px, calc(100vh - 252px)));
+  max-width: max(520px, min(1600px, calc(100vh - 336px)));
   padding: 16px;
   box-sizing: border-box;
   min-height: 0;
@@ -19,7 +19,7 @@
 
 @supports (height: 100dvh) {
   #view-gomoku .gomoku-game-wrapper {
-    max-width: max(520px, min(1600px, calc(100dvh - 252px)));
+    max-width: max(520px, min(1600px, calc(100dvh - 336px)));
   }
 }
 
@@ -27,18 +27,18 @@
    spectator/chat 280px + two 16px gaps + 32px wrapper padding = 544px), i.e.
    512px of panels/gaps beyond the bare board. The local wrapper has no layout
    panel (the record panel floats in the margin), so this rule is 512px wider
-   than the local one, and the board itself stays at the same 100vh - 284px in
+   than the local one, and the board itself stays at the same 100vh - 368px in
    both modes.
    Higher specificity (ID + class) guarantees it overrides the base
    #view-gomoku .gomoku-game-wrapper rule. */
 #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
 body.online-gomoku #view-gomoku .gomoku-game-wrapper {
-  max-width: max(1032px, min(2112px, calc(100vh - 252px + 512px)));
+  max-width: max(1032px, min(2112px, calc(100vh - 336px + 512px)));
 }
 @supports (height: 100dvh) {
   #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
   body.online-gomoku #view-gomoku .gomoku-game-wrapper {
-    max-width: max(1032px, min(2112px, calc(100dvh - 252px + 512px)));
+    max-width: max(1032px, min(2112px, calc(100dvh - 336px + 512px)));
   }
 }
 
@@ -46,7 +46,8 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 .gomoku-board-container {
   aspect-ratio: 1 / 1;
   width: 100%;
-  min-height: 400px; /* Ensure minimum board size on large screens */
+  /* No min-height floor: with aspect-ratio 1/1 the height follows the width,
+     and a hard floor would stretch the square board on short windows. */
 }
 
 /* Use the shared flex layout from record.css for board-and-record:
@@ -104,31 +105,44 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
   order: 3;
 }
 
-/* Not enough room beside the board: stack the record panel below it instead. */
-@media (max-width: 1100px) {
+/* Not enough room beside the board: stack panels vertically under board.
+   Order: Board (top) -> Chat/Side Column -> Record Panel.
+   Breakpoint at 720px for mobile (matches responsive.css and record.css). */
+@media (max-width: 720px) {
   #view-gomoku .board-and-record {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
   }
+  /* Board stays on top */
+  #view-gomoku .board-and-record .board-container {
+    order: 0;
+    width: 100%;
+  }
+  /* Chat/side column first (order 1) */
+  #view-gomoku .online-side-column {
+    order: 1;
+    width: 100%;
+    max-height: 30vh;
+    min-height: 0;
+    flex: 0 0 auto;
+  }
+  /* Record panel second (order 2) */
   #view-gomoku .move-record-panel {
     position: static;
     right: auto;
     width: 100%;
-    margin-right: 0;
-    flex: 1 1 100%;
-    max-width: min(100%, 480px);
+    max-width: none;
     max-height: 24vh;
-    order: 3;
-  }
-  #view-gomoku .online-side-column {
-    flex: 1 1 100%;
-    max-height: none;
-    order: 4;
+    margin-right: 0;
+    order: 2;
+    flex: 0 0 auto;
   }
 }
 
 /* Online mode on desktop keeps the record panel inside the flex row, to the left
    of the board, because the wrapper is widened to fit both side panels. */
-@media (min-width: 1101px) {
+@media (min-width: 721px) {
   #view-gomoku.body-online-gomoku .move-record-panel,
   body.online-gomoku #view-gomoku .move-record-panel {
     position: static;
@@ -139,16 +153,20 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
     max-height: 62vh;
     order: 1;
   }
-}
-
-/* Narrow screens: drop side column below board */
-@media (max-width: 900px) {
-  #view-gomoku .board-and-record {
-    flex-wrap: wrap;
-  }
+  /* Side column stays on right on desktop */
   #view-gomoku .online-side-column {
-    flex: 1 1 100%;
-    max-height: none;
+    order: 3;
+  }
+
+  /* Online Gomoku: center the board horizontally within the available space.
+     Prevent vertical overextension so the board stays a perfect square
+     without extra space below it. */
+  body.online-gomoku #view-gomoku .board-and-record .board-container {
+    flex: 0 0 auto;
+    max-width: 100%;
+    max-height: calc(100dvh - 420px);
+    margin: 0 auto;
+    align-self: center;
   }
 }
 

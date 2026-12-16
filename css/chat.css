@@ -53,6 +53,12 @@
   color: #cfd8cf;
 }
 
+/* Player who has joined the room but not picked a side yet. */
+.chat-role.unseated {
+  background: rgba(255, 215, 0, 0.16);
+  color: #ffd76a;
+}
+
 /* Chat text must stay selectable even though the global reset disables it. */
 .chat-messages {
   flex: 1 1 auto;
