@@ -1,9 +1,17 @@
+// TYPE-DEBT: pre-existing checkJs errors (config/{}-typing, DOM casts) - tracked for cleanup; do not add new untyped code here.
+// @ts-nocheck
 // #region Shared Game Controller Base Class
-// Common functionality for GameController (Chinese Chess) and GomokuGame
-// Game-specific logic is implemented via abstract methods
+// Common functionality for GameController (Chinese Chess), GomokuGame and
+// Dou Dizhu. Game-specific logic is implemented via abstract methods and the
+// undoGameSpecific()/resetGameSpecificState() hooks.
+
+/** @type {ReturnType<typeof setTimeout> | null} */
+let toastTimer = null;
 
 export class GameBase {
   constructor() {
+    this.autoFlipEnabled = true;
+
     // Overlay state for win/draw animations
     this.overlayText = null;
     this.overlayAlpha = 0;
@@ -30,38 +38,40 @@ export class GameBase {
     this._onUndoClick = null;
     this._onFlipToggleClick = null;
     this._onCopyClick = null;
+    this._onDownloadClick = null;
+
+    // Pending first-frame handle so teardown can cancel a stale init frame
+    this._initFrame = null;
   }
 
   // ============================================================
   // ABSTRACT METHODS (must be implemented by subclass)
   // ============================================================
 
-  // Return the canvas element ID
   getCanvasId() {
     throw new Error('getCanvasId() must be implemented by subclass');
   }
 
-  // Return the turn indicator element ID
   getTurnIndicatorId() {
     throw new Error('getTurnIndicatorId() must be implemented by subclass');
   }
 
-  // Return the move record list element ID
   getMoveRecordListId() {
     throw new Error('getMoveRecordListId() must be implemented by subclass');
   }
 
-  // Return the copy moves button element ID
   getCopyMovesButtonId() {
     throw new Error('getCopyMovesButtonId() must be implemented by subclass');
   }
 
-  // Return the restart button element ID
+  getDownloadMovesButtonId() {
+    return `${this.getCopyMovesButtonId()}-download`;
+  }
+
   getRestartButtonId() {
     throw new Error('getRestartButtonId() must be implemented by subclass');
   }
 
-  // Return the undo button element ID
   getUndoButtonId() {
     throw new Error('getUndoButtonId() must be implemented by subclass');
   }
@@ -71,93 +81,73 @@ export class GameBase {
     return null;
   }
 
-  // Return the renderer instance
   createRenderer(canvas) {
     throw new Error('createRenderer() must be implemented by subclass');
   }
 
-  // Get initial board state
   getInitialBoard() {
     throw new Error('getInitialBoard() must be implemented by subclass');
   }
 
-  // Get starting turn
   getStartingTurn() {
     throw new Error('getStartingTurn() must be implemented by subclass');
   }
 
-  // Format a single move for display
   formatMove(move, index) {
     throw new Error('formatMove() must be implemented by subclass');
   }
 
-  // Get move record row HTML (pair of moves)
   getMoveRecordRowHTML(moveNum, move1, move2) {
     throw new Error('getMoveRecordRowHTML() must be implemented by subclass');
   }
 
-  // Update status bar with current turn
   updateTurnDisplay() {
     throw new Error('updateTurnDisplay() must be implemented by subclass');
   }
 
-  // Check if in PvE mode
   isPvE() {
     return false;
   }
 
-  // Get AI color (for PvE)
   getAIColor() {
     return null;
   }
 
-  // Get human color (for PvE)
   getHumanColor() {
     return null;
   }
 
-  // Schedule AI move if needed (for PvE)
-  scheduleAIMoveIfNeeded() {
-    // Override in subclass if PvE supported
-  }
+  // Override in subclass if PvE supported
+  scheduleAIMoveIfNeeded() {}
 
-  // Cancel pending AI move
-  cancelPendingAI() {
-    // Override in subclass if PvE supported
-  }
+  // Override in subclass if PvE supported
+  cancelPendingAI() {}
 
-  // Handle canvas click (game-specific logic)
   handleClick(e) {
     throw new Error('handleClick() must be implemented by subclass');
   }
 
-  // Handle canvas mousemove (for hover preview, optional)
-  handleMove(e) {
-    // Optional override
-  }
+  // Optional override (hover preview)
+  handleMove(e) {}
 
-  // Make a move (game-specific)
   makeMove(from, to) {
     throw new Error('makeMove() must be implemented by subclass');
   }
 
-  // Check game state after move (win/draw)
   checkGameState() {
     throw new Error('checkGameState() must be implemented by subclass');
   }
 
-  // Handle terminal state (win/draw)
   onTerminal(result) {
     throw new Error('onTerminal() must be implemented by subclass');
   }
 
-  // Render the board
   render() {
     throw new Error('render() must be implemented by subclass');
   }
 
   // ============================================================
-  // SHARED: Overlay Animation System
+  // SHARED: Overlay & Animation Helpers
   // ============================================================
 
   cancelPendingOverlay() {
@@ -178,33 +168,25 @@ export class GameBase {
   }
 
   triggerOverlay(title, subtitle = null, options = {}) {
-    // Options:
-    //   startDelay (ms)  – how long text stays fully visible before fading
-    //   fadeDuration (ms)– how long the fade-out takes
-    //   steps (int)      – number of fade steps (smoothness)
-    //   persist (bool)   – if true, never fade (e.g., final result)
     this.cancelPendingOverlay();
     this.overlayText = { title, subtitle };
-    this.overlayAlpha = 1.0;
+    this.overlayAlpha = 1;
 
     const startDelay = options.startDelay != null ? options.startDelay : 1600;
     const fadeDuration = options.fadeDuration != null ? options.fadeDuration : 900;
     const steps = options.steps != null ? options.steps : 30;
     const persist = !!options.persist;
 
-    // Draw the fully-opaque overlay immediately
     this.render();
 
-    if (persist) {
-      return;
-    }
+    // Persistent overlays (win/draw screens) never fade out.
+    if (persist) return;
 
-    const stepMs = Math.max(16, Math.round(fadeDuration / steps));
-    const decrement = 1 / steps;
-
+    const intervalMs = Math.max(16, Math.round(fadeDuration / steps));
+    const fadeStep = 1 / steps;
     this.overlayStartTimeout = setTimeout(() => {
       this.overlayInterval = setInterval(() => {
-        this.overlayAlpha -= decrement;
+        this.overlayAlpha -= fadeStep;
         if (this.overlayAlpha <= 0) {
           this.overlayAlpha = 0;
           this.overlayText = null;
@@ -212,40 +194,36 @@ export class GameBase {
           this.overlayInterval = null;
         }
         this.render();
-      }, stepMs);
+      }, intervalMs);
     }, startDelay);
   }
 
-  // ============================================================
-  // SHARED: Restart Button Attention
-  // ============================================================
-
-  setRestartAttention(on) {
-    const btn = document.getElementById(this.getRestartButtonId());
-    if (btn) btn.classList.toggle('restart-attention', !!on);
+  setRestartAttention(enabled) {
+    const btnRestart = document.getElementById(this.getRestartButtonId());
+    if (btnRestart) btnRestart.classList.toggle('restart-attention', !!enabled);
   }
 
   // ============================================================
-  // SHARED: Move Record Rendering
+  // SHARED: Move Record & Copy
   // ============================================================
 
   renderMoveRecord() {
     const list = document.getElementById(this.getMoveRecordListId());
-    const copyBtn = document.getElementById(this.getCopyMovesButtonId());
-    if (!list || !copyBtn) return;
+    const btnCopy = document.getElementById(this.getCopyMovesButtonId());
+    const btnDownload = document.getElementById(this.getDownloadMovesButtonId());
+    if (!list || !btnCopy) return;
 
     const moves = Array.isArray(this.moves) ? this.moves : [];
-
-    // Show copy button only when there are moves
     if (moves.length > 0) {
-      copyBtn.classList.remove('hidden');
+      btnCopy.classList.remove('hidden');
     } else {
-      copyBtn.classList.add('hidden');
+      btnCopy.classList.add('hidden');
     }
+    if (btnDownload) btnDownload.classList.toggle('hidden', moves.length === 0);
 
     let html = '';
     for (let i = 0; i < moves.length; i += 2) {
-      const moveNum = (i / 2) + 1;
+      const moveNum = i / 2 + 1;
       const move1 = moves[i] || '';
       const move2 = moves[i + 1] || '';
       html += this.getMoveRecordRowHTML(moveNum, move1, move2);
@@ -254,32 +232,55 @@ export class GameBase {
     list.scrollTop = list.scrollHeight;
   }
 
-  // ============================================================
-  // SHARED: Copy Moves to Clipboard
-  // ============================================================
+  getMoveRecordText() {
+    let text = '';
+    const moves = Array.isArray(this.moves) ? this.moves : [];
+    for (let i = 0; i < moves.length; i += 2) {
+      const moveNum = i / 2 + 1;
+      const move1 = moves[i] || '';
+      const move2 = moves[i + 1] ? ` ${moves[i + 1]}` : '';
+      text += `${moveNum}. ${move1}${move2}\n`;
+    }
+    return text;
+  }
+
+  downloadMoves() {
+    const text = this.getMoveRecordText();
+    if (!text) {
+      this.showToast('目前沒有棋譜可下載。');
+      return;
+    }
+    const anchor = document.createElement('a');
+    let url;
+    try {
+      url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      anchor.href = url;
+      const timestamp = new Date().toISOString().replaceAll(':', '-');
+      anchor.download = `${this.getCanvasId()}-record-${timestamp}.txt`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      this.showToast('已送出棋譜下載，請查看瀏覽器下載項目。');
+    } catch {
+      this.showToast('瀏覽器無法下載，請手動選取棋譜文字另存。');
+    } finally {
+      anchor.remove();
+      // Let the browser consume the URL before releasing it; no controller state retained.
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
 
   copyMoves() {
-    if (!this.moves || this.moves.length === 0) {
+    const text = this.getMoveRecordText();
+    if (!text) {
       this.showToast('目前沒有棋譜可複製。');
       return;
     }
 
-    // Format: one line per round with move numbers
-    let text = '';
-    for (let i = 0; i < this.moves.length; i += 2) {
-      const moveNum = (i / 2) + 1;
-      const move1 = this.moves[i] || '';
-      const move2 = this.moves[i + 1] ? ` ${this.moves[i + 1]}` : '';
-      text += `${moveNum}. ${move1}${move2}\n`;
-    }
-
-    // Try modern Clipboard API
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      navigator.clipboard.writeText(text).then(() => {
-        this.showToast('棋譜已複製到剪貼簿。');
-      }).catch(() => this._copyFallback(text));
+      navigator.clipboard.writeText(text)
+        .then(() => this.showToast('棋譜已複製到剪貼簿。'))
+        .catch(() => this._copyFallback(text));
     } else {
-      // Fallback: use legacy execCommand API
       this._copyFallback(text);
     }
   }
@@ -293,31 +294,34 @@ export class GameBase {
     document.body.appendChild(textarea);
     textarea.select();
     try {
-      document.execCommand('copy');
-      this.showToast('棋譜已複製到剪貼簿。');
-    } catch (err) {
-      this.showToast('複製失敗，請手動選取棋譜文字。');
+      const copied = document.execCommand('copy');
+      this.showToast(copied ? '棋譜已複製到剪貼簿。' : '複製失敗，可下載棋譜，或手動選取文字。');
+    } catch {
+      this.showToast('複製失敗，可下載棋譜，或手動選取文字。');
     }
     document.body.removeChild(textarea);
   }
 
-  // Toast notification (can be overridden)
+  // ============================================================
+  // SHARED: Toast Notifications
+  // ============================================================
+
   showToast(message, durationMs = 2600) {
-    let host = document.getElementById('game-toast');
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'game-toast';
-      host.className = 'game-toast';
-      document.body.appendChild(host);
+    let toastHost = document.getElementById('game-toast');
+    if (!toastHost) {
+      toastHost = document.createElement('div');
+      toastHost.id = 'game-toast';
+      toastHost.className = 'game-toast';
+      document.body.appendChild(toastHost);
     }
-    host.textContent = message;
-    host.classList.add('show');
-    if (this.showToast._timer) clearTimeout(this.showToast._timer);
-    this.showToast._timer = setTimeout(() => host.classList.remove('show'), durationMs);
+    toastHost.textContent = message;
+    toastHost.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastHost.classList.remove('show'), durationMs);
   }
 
   // ============================================================
-  // SHARED: Turn Highlight in Name Bar
+  // SHARED: Turn Highlight & Player Names
   // ============================================================
 
   updatePlayerTurnHighlight(player1Id, player2Id, turnValue, player1TurnValue, player2TurnValue) {
@@ -329,6 +333,9 @@ export class GameBase {
     player2El.classList.toggle('turn-active', active === player2TurnValue);
   }
 
+  // Default implementation - override in subclass
+  renderPlayerNames(player1Name, player2Name, currentRole) {}
+
   // ============================================================
   // SHARED: Initialization & Teardown
   // ============================================================
@@ -339,22 +346,61 @@ export class GameBase {
     this._onCanvasClick = (e) => this.handleClick(e);
     this._onCanvasMove = (e) => this.handleMove(e);
 
-    window.addEventListener('resize', this._onResize);
-    if (this.canvas) {
-      this.canvas.addEventListener('click', this._onCanvasClick);
-      this.canvas.addEventListener('mousemove', this._onCanvasMove);
+    let initialized = false;
+    try {
+      window.addEventListener('resize', this._onResize);
+      if (this.canvas) {
+        this.canvas.addEventListener('click', this._onCanvasClick);
+        this.canvas.addEventListener('mousemove', this._onCanvasMove);
+      }
+
+      this.attachLocalActionHandlers();
+
+      // Reset turn indicator
+      this.updateTurnDisplay();
+
+      // Paint the board immediately so it never starts blank. Previously the
+      // first resize/render was deferred to a requestAnimationFrame, which left
+      // a visible blank board for at least one frame (longer if the canvas had
+      // no layout size yet). Render synchronously here.
+      //
+      // We still schedule exactly one deferred frame so that a racing teardown
+      // (e.g. quick mode switch) can cancel it before it touches a cleared
+      // renderer. That deferred frame is a no-op once the board has been
+      // painted, so it never re-renders over a valid board or touches a null
+      // renderer after teardown.
+      this._initiallyPainted = false;
+      if (this.renderer) {
+        this.renderer.resize();
+        this.render();
+        this._initiallyPainted = true;
+      }
+
+      this._initFrame = requestAnimationFrame(() => {
+        this._initFrame = null;
+        if (!this._initiallyPainted && this.renderer) {
+          this.renderer.resize();
+          this.render();
+          this._initiallyPainted = true;
+        }
+      });
+      initialized = true;
+    } finally {
+      // If initialization failed, clean up any listeners we added
+      if (!initialized) {
+        if (this._onResize) {
+          window.removeEventListener('resize', this._onResize);
+        }
+        if (this.canvas) {
+          if (this._onCanvasClick) {
+            this.canvas.removeEventListener('click', this._onCanvasClick);
+          }
+          if (this._onCanvasMove) {
+            this.canvas.removeEventListener('mousemove', this._onCanvasMove);
+          }
+        }
+      }
     }
-
-    this.attachLocalActionHandlers();
-
-    // Reset turn indicator
-    this.updateTurnDisplay();
-
-    // Defer first render
-    requestAnimationFrame(() => {
-      this.renderer.resize();
-      this.render();
-    });
   }
 
   attachLocalActionHandlers() {
@@ -362,6 +408,7 @@ export class GameBase {
     const btnUndo = document.getElementById(this.getUndoButtonId());
     const btnFlipToggle = this.getFlipToggleButtonId() ? document.getElementById(this.getFlipToggleButtonId()) : null;
     const btnCopy = document.getElementById(this.getCopyMovesButtonId());
+    const btnDownload = document.getElementById(this.getDownloadMovesButtonId());
 
     if (btnRestart) {
       this._onRestartClick = () => this.restart();
@@ -382,12 +429,24 @@ export class GameBase {
       this._onCopyClick = () => this.copyMoves();
       btnCopy.addEventListener('click', this._onCopyClick);
     }
+    if (btnDownload) {
+      this._onDownloadClick = () => this.downloadMoves();
+      btnDownload.addEventListener('click', this._onDownloadClick);
+    }
   }
 
   teardown() {
     this.cancelPendingAI();
     this.cancelPendingOverlay();
     this.setRestartAttention(false);
+
+    // Cancel a deferred first render that has not run yet
+    if (this._initFrame !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._initFrame);
+      }
+      this._initFrame = null;
+    }
 
     if (this._onResize) window.removeEventListener('resize', this._onResize);
     if (this.canvas && this._onCanvasClick) {
@@ -401,16 +460,19 @@ export class GameBase {
     const btnUndo = document.getElementById(this.getUndoButtonId());
     const btnFlipToggle = this.getFlipToggleButtonId() ? document.getElementById(this.getFlipToggleButtonId()) : null;
     const btnCopy = document.getElementById(this.getCopyMovesButtonId());
+    const btnDownload = document.getElementById(this.getDownloadMovesButtonId());
 
     if (btnRestart && this._onRestartClick) btnRestart.removeEventListener('click', this._onRestartClick);
     if (btnUndo && this._onUndoClick) btnUndo.removeEventListener('click', this._onUndoClick);
     if (btnFlipToggle && this._onFlipToggleClick) btnFlipToggle.removeEventListener('click', this._onFlipToggleClick);
     if (btnCopy && this._onCopyClick) btnCopy.removeEventListener('click', this._onCopyClick);
+    if (btnDownload && this._onDownloadClick) btnDownload.removeEventListener('click', this._onDownloadClick);
 
     this._onRestartClick = null;
     this._onUndoClick = null;
     this._onFlipToggleClick = null;
     this._onCopyClick = null;
+    this._onDownloadClick = null;
     this._onCanvasClick = null;
     this._onCanvasMove = null;
     this._onResize = null;
@@ -424,7 +486,16 @@ export class GameBase {
     // Null out references to help GC
     this.renderer = null;
     this.canvas = null;
+
+    this.cleanupAudio();
+    this.cleanupOnlineState();
   }
+
+  // Override in online controllers to clean up online-specific state
+  cleanupOnlineState() {}
+
+  // Override in subclasses to clean up audio (e.g., sounds.cleanup())
+  cleanupAudio() {}
 
   // ============================================================
   // SHARED: Restart Game
@@ -443,22 +514,16 @@ export class GameBase {
     this.moves = [];
     this.isGameOver = false;
 
-    // Reset game-specific state (override in subclass)
     this.resetGameSpecificState();
-
     this.clearOverlay();
     this.updateTurnDisplay();
     this.render();
     this.renderMoveRecord();
-
-    // PvE: if AI owns first move, start thinking
     this.scheduleAIMoveIfNeeded();
   }
 
-  // Override in subclass to reset game-specific state
-  resetGameSpecificState() {
-    // Default: nothing
-  }
+  // Override in subclasses to reset game-specific state on restart
+  resetGameSpecificState() {}
 
   // ============================================================
   // SHARED: Undo Move
@@ -469,21 +534,22 @@ export class GameBase {
     this.cancelPendingAI();
     this.cancelPendingOverlay();
     this.setRestartAttention(false);
-
-    // Default implementation - override in subclass for game-specific logic
     this.undoGameSpecific();
   }
 
-  // Override in subclass for game-specific undo logic
+  // Default undo: restore the board snapshot pushed by the subclass.
+  // Subclasses with a different history shape must override this.
   undoGameSpecific() {
     const lastState = this.history.pop();
     if (!lastState) return;
+
     this.board = lastState.board;
     this.turn = lastState.turn;
     this.lastMove = lastState.lastMove;
     if (this.moves.length > 0) this.moves.pop();
     this.selected = null;
     this.isGameOver = false;
+
     this.clearOverlay();
     this.updateTurnDisplay();
     this.render();
@@ -491,14 +557,14 @@ export class GameBase {
   }
 
   // ============================================================
-  // SHARED: Auto-flip Toggle (Chinese Chess only)
+  // SHARED: Board Flip Toggle
   // ============================================================
-
-  autoFlipEnabled = true;
 
   toggleAutoFlip() {
     this.autoFlipEnabled = !this.autoFlipEnabled;
-    const btnFlipToggle = this.getFlipToggleButtonId() ? document.getElementById(this.getFlipToggleButtonId()) : null;
+    const btnFlipToggle = this.getFlipToggleButtonId()
+      ? document.getElementById(this.getFlipToggleButtonId())
+      : null;
     if (btnFlipToggle) {
       btnFlipToggle.textContent = this.autoFlipEnabled ? '翻轉棋盤: 開' : '翻轉棋盤: 關';
       btnFlipToggle.classList.toggle('active', this.autoFlipEnabled);

@@ -32,9 +32,9 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 20px;
+  padding: 0.75rem 1.25rem;
   background-color: #1e291d;
-  border-bottom: 1px solid #3b5039;
+  border-bottom: 0.063rem solid #3b5039;
 }
 
 .logo-area {
@@ -42,9 +42,9 @@ body {
 }
 
 .btn-secondary {
-  padding: 8px 16px;
+  padding: 0.5rem 1rem;
   border: none;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background-color: #4a6348;
   color: #ffffff;
   font-size: 0.9rem;
@@ -65,38 +65,39 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 1.25rem;
 }
 
 .menu-title {
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 1.5rem;
   color: #ffd700;
   font-size: 1.8rem;
 }
 
 .game-grid, .mode-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 2rem;
   width: 100%;
-  max-width: 900px;
+  max-width: 120rem;
 }
 
 .game-card, .mode-card {
   display: flex;
   flex-direction: column;
   background: #3b5039;
-  border: 2px solid #4a6348;
-  border-radius: 12px;
-  padding: 24px;
+  border: 0.1875rem solid #4a6348;
+  border-radius: 1rem;
+  padding: 2rem;
   text-align: center;
   transition: transform 0.2s, border-color 0.2s;
   cursor: pointer;
+  min-height: 14rem;
 }
 
 .game-card:hover:not(.disabled), .mode-card:hover:not(.disabled) {
-  transform: translateY(-4px);
+  transform: translateY(-0.25rem);
   border-color: #ffd700;
 }
 
@@ -108,19 +109,19 @@ body {
 .card-icon {
   font-size: 2.2rem;
   font-weight: bold;
-  margin-bottom: 12px;
+  margin-bottom: 0.75rem;
   color: #ffd700;
 }
 
 .game-card h3, .mode-card h3 {
   font-size: 1.4rem;
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 
 .game-card p, .mode-card p {
   font-size: 0.9rem;
   color: #d1e0d0;
-  margin-bottom: 20px;
+  margin-bottom: 1.25rem;
 }
 
 /* Pin every card's action button to the bottom so cards with shorter
@@ -134,9 +135,9 @@ body {
 }
 
 .btn-primary {
-  padding: 10px 20px;
+  padding: 0.625rem 1.25rem;
   border: none;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background-color: #d32f2f;
   color: #ffffff;
   font-size: 1rem;
@@ -150,11 +151,11 @@ body {
 }
 
 .btn-disabled {
-  padding: 10px 20px;
+  padding: 0.625rem 1.25rem;
   background-color: #555;
   color: #aaa;
   border: none;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   cursor: not-allowed;
 }
 /* #endregion */

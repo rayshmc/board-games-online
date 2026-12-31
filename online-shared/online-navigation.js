@@ -7,7 +7,7 @@ export function createNavigationModule(config) {
   const { showRoomRouteHook, returnToOnlineLobbyHook, showOnlineLobbyHook, showModeMenuHook } = config;
 
   function navigate(hookName, fallbackExportName) {
-    const hook = window[hookName];
+    const hook = /** @type {any} */ (window[hookName]);
     if (typeof hook === 'function') {
       hook();
       return;

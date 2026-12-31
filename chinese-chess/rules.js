@@ -159,6 +159,12 @@ export function isValidMoveStrict(board, fromR, fromC, toR, toC, turn) {
 }
 
 export function getAllLegalMoves(board, turn) {
+  // NOTE: This is the validation-side move generator used for human moves and
+  // rules enforcement. The AI in chinese-chess/ai.js has its own faster move
+  // generator (generateMoves) using in-place make/unmake for search performance.
+  // Both implementations encode the same piece movement rules — any change here
+  // must be mirrored in ai.js's addKing/addAdvisor/addElephant/addHorse/
+  // addRook/addCannon/addPawn, or the AI may diverge from rules.js legality.
   const moves = [];
   for (let r = 0; r < 10; r++) {
     for (let c = 0; c < 9; c++) {

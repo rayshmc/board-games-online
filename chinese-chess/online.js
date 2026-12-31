@@ -2,9 +2,15 @@
 import { ONLINE_CONFIG } from './online-config.js';
 import { createLobbyModule } from '../online-shared/online-lobby.js';
 
-const { initOnlineLobby } = createLobbyModule(ONLINE_CONFIG, {
-  getSessionKey: () => 'chess_session'
-});
+let _lobbyModulePromise = null;
 
-export { initOnlineLobby };
+export async function initOnlineLobby() {
+  if (!_lobbyModulePromise) {
+    _lobbyModulePromise = createLobbyModule(ONLINE_CONFIG, {
+      getSessionKey: () => ONLINE_CONFIG.sessionKey
+    });
+  }
+  const lobbyModule = await _lobbyModulePromise;
+  return lobbyModule.initOnlineLobby();
+}
 // #endregion

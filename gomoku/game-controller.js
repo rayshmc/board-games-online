@@ -1,9 +1,84 @@
 // Gomoku Game Controller
 import { BoardRenderer } from './board.js';
-import { getInitialBoard, makeMove, undoMove, moveToNotation, BLACK, WHITE, BOARD_SIZE, isBoardFull, checkWin } from './configurable-rules.js';
+import { 
+  getInitialBoard, 
+  makeMove, 
+  undoMove,
+  isForbiddenMove,
+  moveToNotation, 
+  BLACK, 
+  WHITE, 
+  BOARD_SIZE, 
+  isBoardFull, 
+  checkWin,
+} from './configurable-rules.js';
 import { sounds } from './audio.js';
 import { STRINGS, formatGomokuString } from './strings.js';
 import { GameBase } from '../shared/game-base.js';
+import { getRuleFlag } from '../shared/rule-flags.js';
+
+
+// ============================================================
+// ZOBRIST HASHING for Gomoku (15x15 board, Black/White stones)
+// ============================================================
+
+const GO_ZOBRIST_ROWS = 15;
+const GO_ZOBRIST_COLS = 15;
+const GO_PIECE_TYPES = ['black', 'white']; // Only two piece types in Gomoku
+
+let GO_ZOBRIST_TABLE = null;
+let GO_ZOBRIST_SIDE_TO_MOVE = null;
+
+function initGoZobristTable() {
+  if (GO_ZOBRIST_TABLE !== null) return;
+  
+  GO_ZOBRIST_TABLE = { black: [], white: [] };
+  for (const color of GO_PIECE_TYPES) {
+    GO_ZOBRIST_TABLE[color] = [];
+    for (let r = 0; r < GO_ZOBRIST_ROWS; r++) {
+      GO_ZOBRIST_TABLE[color][r] = [];
+      for (let c = 0; c < GO_ZOBRIST_COLS; c++) {
+        const array = new BigUint64Array(1);
+        crypto.getRandomValues(array);
+        GO_ZOBRIST_TABLE[color][r][c] = array[0];
+      }
+    }
+  }
+  
+  const array = new BigUint64Array(1);
+  crypto.getRandomValues(array);
+  GO_ZOBRIST_SIDE_TO_MOVE = array[0];
+}
+
+function hashGomokuPosition(board, turn) {
+  if (GO_ZOBRIST_TABLE === null) {
+    initGoZobristTable();
+  }
+  
+  let hash = 0n;
+  
+  for (let r = 0; r < GO_ZOBRIST_ROWS; r++) {
+    for (let c = 0; c < GO_ZOBRIST_COLS; c++) {
+      const piece = board[r][c];
+      if (piece) {
+        // piece is 'b' or 'w'
+        const color = piece === 'b' ? 'black' : 'white';
+        hash ^= GO_ZOBRIST_TABLE[color][r][c];
+      }
+    }
+  }
+  
+  // Include side to move
+  if (turn === 'w') { // WHITE = 'w'
+    hash ^= GO_ZOBRIST_SIDE_TO_MOVE;
+  }
+  
+  return hash;
+}
+
+
+/** @type {ReturnType<typeof setTimeout> | null} */
+let toastTimer = null;
 
 // Friendly toast notification (also available as fallback for base class)
 export function showToast(message, durationMs = 2600) {
@@ -16,13 +91,19 @@ export function showToast(message, durationMs = 2600) {
   }
   host.textContent = message;
   host.classList.add('show');
-  if (showToast._timer) clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => host.classList.remove('show'), durationMs);
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => host.classList.remove('show'), durationMs);
 }
 
 class GomokuGame extends GameBase {
-  constructor() {
+  // swap2 accepted for the planned Swap2 opening feature; currently stashed
+  // only (initGomokuGame(swap2) already forwards it).
+  constructor(swap2 = false) {
     super();
+
+    this.swap2 = swap2;
+    /** @type {string | null} */
+    this.roomId = null;
 
     this.canvas = document.getElementById(this.getCanvasId());
     this.renderer = this.createRenderer(this.canvas);
@@ -36,8 +117,16 @@ class GomokuGame extends GameBase {
     this.history = [];
     this.moves = [];
     this.isGameOver = false;
-
     this.previewMove = null;
+
+    // CODE GUARD (Feedback: Gomoku 50-move rule): Gomoku has NO captures -- pieces are
+    // never removed once placed -- so there is no "progress" to reset on and no
+    // chess-style 50-move rule applies. Declaring a draw after 100 half-moves wrongly
+    // ends long games. The only Gomoku draws are board-full (checked in makeMove) and
+    // threefold repetition (positionHistory below). Do NOT re-add moveCount /
+    // drawMoveLimit or a 50-move draw check here.
+    // Threefold repetition detection
+    this.positionHistory = [];
 
     this.init();
   }
@@ -84,10 +173,24 @@ class GomokuGame extends GameBase {
     const y = e.clientY - rect.top;
 
     const cell = this.renderer.getCellFromPoint(x, y);
-    if (!cell) return;
+    if (!cell) {
+      // Click outside the board (board edge): resize() cleared the canvas
+      // bitmap, so re-render to repaint the board and avoid a blank screen.
+      // CODE GUARD: this.render() MUST NOT be removed — without it, clicking
+      // outside the board leaves a blank/black canvas (Feedback #2: Gomoku
+      // black screen when edge is clicked or six-in-a-row is rejected).
+      this.render();
+      return;
+    }
 
     const { row, col } = cell;
     this.makeMove(row, col);
+    // CODE GUARD: handleClick must always leave the board rendered. If makeMove()
+    // or the !cell branch above is changed to skip rendering, a board-edge click
+    // or rejected move leaves a blank/black canvas (Feedback #2).
+    if (this.renderer.lastBoard !== this.board) {
+      throw new Error('Gomoku CODE GUARD: handleClick exited without rendering the board');
+    }
   }
 
   handleMove(e) {
@@ -100,7 +203,10 @@ class GomokuGame extends GameBase {
 
     const cell = this.renderer.getCellFromPoint(x, y);
     if (cell && this.board[cell.row][cell.col] === null) {
-      this.previewMove = cell;
+      // Local games use freestyle; online previews follow the online rule flag.
+      const wouldBeForbidden = this.roomId && getRuleFlag('gomoku', 'forbiddenMoves')
+        && this.turn === BLACK && isForbiddenMove(this.board, cell.row, cell.col, BLACK, BOARD_SIZE);
+      this.previewMove = wouldBeForbidden ? null : cell;
     } else {
       this.previewMove = null;
     }
@@ -109,22 +215,54 @@ class GomokuGame extends GameBase {
 
   makeMove(row, col) {
     if (this.isGameOver) return { success: false };
-    if (this.board[row][col] !== null) return { success: false };
+    // Capture the cell before any mutation attempt so rejected moves can be
+    // verified to leave the board unchanged (CODE GUARD below).
+    const cellBefore = this.board[row][col];
+    if (this.board[row][col] !== null) {
+      // Occupied cell: resize() in handleClick already cleared the canvas
+      // bitmap, so re-render to avoid leaving a blank screen.
+      this.render();
+      return { success: false };
+    }
 
-    const result = makeMove(this.board, row, col, this.turn, BOARD_SIZE);
-    if (!result.success) return result;
+    const moveColor = this.turn;
+    const forbiddenMoves = !!this.roomId && getRuleFlag('gomoku', 'forbiddenMoves');
+    const result = makeMove(this.board, row, col, moveColor, BOARD_SIZE, forbiddenMoves);
+    
+    if (!result.success) {
+      // Rejected move (e.g. forbidden overline / Renju 長連): resize() in
+      // handleClick already cleared the canvas bitmap, so re-render to avoid
+      // leaving a blank (black) screen.
+      this.render();
+      // CODE GUARD: a rejected move (forbidden overline / occupied cell) must
+      // never mutate the board cell. If this trips, a future edit removed the
+      // this.render() re-render above or made makeMove() mutate on rejection —
+      // restore the re-render and the non-mutating behavior to prevent the
+      // black-screen regression (Feedback #2: six-in-a-row caused blank screen).
+      if (this.board[row][col] !== cellBefore) {
+        throw new Error('Gomoku CODE GUARD: rejected move mutated board cell at (' + row + ',' + col + ')');
+      }
+      return result;
+    }
 
     sounds.playMove();
 
-    this.history.push({ row, col, color: this.turn });
+    this.history.push({ row, col, color: moveColor });
     this.moves.push(moveToNotation(row, col));
     this.lastMove = { row, col };
-    this.winCells = result.win ? this.getWinCells(row, col, this.turn) : null;
+    this.winCells = result.win ? this.getWinCells(row, col, moveColor) : null;
 
+    // Record position for threefold repetition detection
+    this.recordPosition();
+
+    // Normal turn switching
+    this.turn = this.turn === BLACK ? WHITE : BLACK;
+
+    // Check for win
     if (result.win) {
       this.isGameOver = true;
       this.previewMove = null;
-      const winner = this.turn === BLACK ? '黑方' : '白方';
+      const winner = moveColor === BLACK ? '黑方' : '白方';
       this.turnIndicator.textContent = `${winner}獲勝！`;
       this.turnIndicator.className = 'turn winner';
       this.setRestartAttention(true);
@@ -135,32 +273,39 @@ class GomokuGame extends GameBase {
       return result;
     }
 
-    if (result.draw) {
+    // Check for draw conditions
+    if (this.isDraw()) {
       this.isGameOver = true;
       this.previewMove = null;
       this.turnIndicator.textContent = '平手！';
       this.turnIndicator.className = 'turn winner';
       this.setRestartAttention(true);
-      this.triggerOverlay('平手', '棋盤滿了', { persist: true });
+      this.triggerOverlay('平手', this.getDrawReason(), { persist: true });
       this.renderMoveRecord();
       this.render();
-      return result;
+      sounds.playDraw();
+      return { success: true, draw: true };
     }
 
-    // Switch turn and update status display
-    this.turn = this.turn === BLACK ? WHITE : BLACK;
     this.selected = null;
     this.updatePlayerTurnHighlight();
     this.renderMoveRecord();
     this.render();
+
     return result;
   }
 
   // Override undo for Gomoku-specific logic
   undoGameSpecific() {
+    if (this.history.length === 0) return;
+
     const last = this.history.pop();
     undoMove(this.board, last.row, last.col, BOARD_SIZE);
     this.moves.pop();
+    
+    // Decrement move count and remove last position from history
+    if (this.positionHistory.length > 0) this.positionHistory.pop();
+
     this.lastMove = this.history.length > 0 ? { row: this.history[this.history.length - 1].row, col: this.history[this.history.length - 1].col } : null;
     this.winCells = null;
     this.isGameOver = false;
@@ -319,11 +464,73 @@ class GomokuGame extends GameBase {
   resetGameSpecificState() {
     this.winCells = null;
     this.previewMove = null;
+    this.positionHistory = [];
+    this.recordPosition(); // Record initial empty board position
+  }
+
+
+  // ============================================================
+  // DRAW DETECTION: Threefold Repetition & 50-Move Rule
+  // ============================================================
+
+  /**
+   * Compute Zobrist hash of current position
+   */
+  hashPosition() {
+    return hashGomokuPosition(this.board, this.turn);
+  }
+
+  /**
+   * Record current position for repetition detection
+   */
+  recordPosition() {
+    this.positionHistory.push(this.hashPosition());
+  }
+
+  /**
+   * Check if current position is a draw by threefold repetition or 50-move rule
+   * @returns {boolean}
+   */
+  isDraw() {
+    // Threefold repetition check
+    const currentHash = this.hashPosition();
+    let repetitionCount = 0;
+    for (const h of this.positionHistory) {
+      if (h === currentHash) repetitionCount++;
+    }
+    if (repetitionCount >= 3) {
+      return true;
+    }
+
+    // Gomoku has no captures, so there is no 50-move rule; board-full is the
+    // other draw condition (checked in makeMove via isBoardFull).
+    return false;
+  }
+
+  /**
+   * Get human-readable draw reason
+   * @returns {string}
+   */
+  getDrawReason() {
+    const currentHash = this.hashPosition();
+    let repetitionCount = 0;
+    for (const h of this.positionHistory) {
+      if (h === currentHash) repetitionCount++;
+    }
+    if (repetitionCount >= 3) {
+      return '三次重複局面';
+    }
+    return '平手';
+  }
+
+  // Clean up audio context on teardown
+  cleanupAudio() {
+    sounds.cleanup();
   }
 }
 
-export function initGomokuGame() {
-  return new GomokuGame();
+export function initGomokuGame(swap2 = false) {
+  return new GomokuGame(swap2);
 }
 
 export { GomokuGame };

@@ -1,25 +1,25 @@
 /* #region CELL 9: 小螢幕 (手機) 相容性調整 */
 /* Compact chrome on small phones so the scaled-up board + request buttons
-   still fit without horizontal scrolling, while keeping >=44px tap targets. */
-@media (max-width: 480px) {
-  .app-header { padding: 10px 14px; }
+   still fit without horizontal scrolling, while keeping >=2.75rem tap targets. */
+@media (max-width: 30rem) {
+  .app-header { padding: 0.625rem 0.875rem; }
   .logo-area h2 { font-size: 1.1rem; }
-  .btn-secondary { padding: 8px 14px; font-size: 0.95rem; }
-  .view-section { padding: 12px; }
-  .game-wrapper { padding: 8px; gap: 10px; }
-  .online-lobby-wrapper { padding: 16px; }
-  .room-players-info { padding: 20px 10px; gap: 10px; }
+  .btn-secondary { padding: 0.5rem 0.875rem; font-size: 0.95rem; }
+  .view-section { padding: 0.75rem; }
+  .game-wrapper { padding: 0.5rem; gap: 0.625rem; }
+  .online-lobby-wrapper { padding: 1rem; }
+  .room-players-info { padding: 1.25rem 0.625rem; gap: 0.625rem; }
   .player-slot { min-width: 0; flex: 1; }
   .room-item { flex-direction: column; align-items: stretch; }
-  .room-item button { width: 100%; min-height: 46px; }
-  .modal-content { padding: 20px; }
+  .room-item button { width: 100%; min-height: 2.875rem; }
+  .modal-content { padding: 1.25rem; }
 
   /* Four request buttons in one row are cramped on a phone — use a 2x2 grid. */
   .controls {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 0.625rem;
   }
-  .btn { min-height: 50px; font-size: 1rem; }
+  .btn { min-height: 3.125rem; font-size: 1rem; }
 }
 /* #endregion */

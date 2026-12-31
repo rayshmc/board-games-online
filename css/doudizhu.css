@@ -1,0 +1,380 @@
+/* #region Dou Dizhu Styles */
+
+/* Use the available width for cards; the shared chess aspect ratio is too narrow. */
+#view-doudizhu .game-wrapper {
+  max-inline-size: 100rem;
+  overflow: visible;
+  padding: 0;
+}
+
+#view-doudizhu .board-and-record .board-container {
+  aspect-ratio: auto;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: clamp(30rem, 65dvh, 42rem);
+  max-block-size: none;
+  flex: none;
+  order: 0;
+}
+
+#doudizhu-board {
+  min-inline-size: 0;
+  min-block-size: 0;
+  touch-action: manipulation;
+}
+
+#doudizhu-toast {
+  top: 0.25rem;
+  bottom: auto;
+  width: max-content;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 40rem) {
+  body:has(#view-doudizhu:not(.hidden)) .app-version {
+    display: none;
+  }
+}
+
+@media (min-width: 56.25rem) {
+  /* Empty side tracks collapse when the record or online chat is hidden. */
+  #view-doudizhu .board-and-record {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-block-size: 30rem;
+    gap: 0.75rem;
+  }
+
+  #view-doudizhu .board-and-record .board-container {
+    block-size: 100%;
+  }
+
+  #view-doudizhu #doudizhu-move-record-panel,
+  #view-doudizhu #online-side-column-doudizhu:not(.hidden) {
+    inline-size: clamp(12rem, 18vw, 15rem);
+    min-inline-size: 0;
+  }
+
+  #view-doudizhu #online-side-column-doudizhu:not(.hidden) {
+    display: grid;
+    grid-column: 3;
+    grid-row: 1;
+    max-block-size: 100%;
+  }
+}
+
+/* Player name bar for 3 players */
+#doudizhu-player-name-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: rgba(0,0,0,0.3);
+  border-radius: 0.5rem;
+}
+
+#doudizhu-player-name-bar .pname {
+  font-weight: bold;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  transition: all 0.2s;
+}
+
+#doudizhu-player-name-bar .landlord-side {
+  color: #ff5252;
+  background: rgba(255, 82, 82, 0.15);
+  border: 0.063rem solid #ff5252;
+}
+
+#doudizhu-player-name-bar .farmer-side {
+  color: #4db6ac;
+  background: rgba(77, 182, 172, 0.15);
+  border: 0.063rem solid #4db6ac;
+}
+
+#doudizhu-player-name-bar .vs {
+  color: #ffd700;
+  font-weight: bold;
+}
+
+#doudizhu-player-name-bar .pname.turn-active {
+  transform: scale(1.1);
+  box-shadow: 0 0 0.75rem currentColor;
+}
+
+/* Bid buttons container */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  width: 100%;
+}
+
+.controls .btn {
+  min-width: 5rem;
+}
+
+/* Bid phase buttons */
+#btn-doudizhu-bid1,
+#btn-doudizhu-bid2,
+#btn-doudizhu-bid3,
+#btn-doudizhu-pass-bid {
+  background-color: #4a6348;
+  border: 0.063rem solid #3b5039;
+}
+
+#btn-doudizhu-bid1:hover:not(:disabled),
+#btn-doudizhu-bid2:hover:not(:disabled),
+#btn-doudizhu-bid3:hover:not(:disabled) {
+  background-color: #3b5039;
+}
+
+#btn-doudizhu-pass-bid {
+  background-color: #546e7a;
+  border: 0.063rem solid #37474f;
+}
+
+#btn-doudizhu-pass-bid:hover:not(:disabled) {
+  background-color: #37474f;
+}
+
+/* Play phase buttons */
+#btn-doudizhu-play {
+  background-color: #43a047;
+  border: 0.063rem solid #2e7d32;
+}
+
+#btn-doudizhu-play:hover:not(:disabled) {
+  background-color: #2e7d32;
+}
+
+#btn-doudizhu-pass {
+  background-color: #c62828;
+  border: 0.063rem solid #b71c1c;
+}
+
+#btn-doudizhu-pass:hover:not(:disabled) {
+  background-color: #b71c1c;
+}
+
+/* Online mode button styles */
+body.online-doudizhu #btn-doudizhu-restart {
+  background-color: #1565c0;
+  border: 0.063rem solid #0d47a1;
+}
+
+body.online-doudizhu #btn-doudizhu-restart:hover:not(:disabled),
+body.online-doudizhu #btn-doudizhu-restart:active:not(:disabled) {
+  background-color: #0d47a1;
+}
+
+body.online-doudizhu #btn-doudizhu-surrender {
+  background-color: #8e0000;
+  border: 0.063rem solid #5c0000;
+}
+
+body.online-doudizhu #btn-doudizhu-surrender:hover:not(:disabled),
+body.online-doudizhu #btn-doudizhu-surrender:active:not(:disabled) {
+  background-color: #6b0000;
+}
+
+/* Move record panel */
+#doudizhu-move-record-panel {
+  width: 100%;
+  min-width: 0;
+  max-width: 15rem;
+}
+
+#doudizhu-move-record-list {
+  max-height: 25rem;
+  overflow-y: auto;
+}
+
+.mv-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  min-inline-size: 0;
+}
+
+/* Column 1: Move number + Player 1 (mv-red) */
+.mv-row > *:nth-child(1),  /* mv-no */
+.mv-row > *:nth-child(2) {  /* mv-red (landlord/first player) */
+  grid-column: 1;
+  min-inline-size: 0;
+}
+
+/* Column 2: Player 2 (mv-black) */
+.mv-row > *:nth-child(3) {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+/* Subgrid layout inside column 1 */
+@supports (grid-template-columns: subgrid) {
+  .mv-row {
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+  }
+  .mv-row > *:nth-child(1) { /* mv-no */
+    grid-column: 1;
+    padding-inline-end: 0.5rem;
+  }
+  .mv-row > *:nth-child(2) { /* mv-red */
+    grid-column: 2;
+  }
+  .mv-row > *:nth-child(3) { /* mv-black */
+    grid-column: 3;
+  }
+}
+
+/* Fallback: add gap via padding on move number */
+.mv-no {
+  color: #ffd700;
+  font-weight: bold;
+  min-width: 2.5em;
+  text-align: right;
+  padding-inline-end: 0.5rem;
+}
+
+.mv-red {
+  color: #ff8a80;
+  word-break: break-all;
+  overflow-wrap: break-word;
+}
+
+.mv-black {
+  color: #80cbc4;
+  word-break: break-all;
+  overflow-wrap: break-word;
+}
+
+/* mv-farmer for 3-player display if needed */
+.mv-farmer {
+  min-inline-size: 0;
+  word-break: break-all;
+  overflow-wrap: break-word;
+}
+
+/* Spectator banner */
+#doudizhu-spectator-banner {
+  background: rgba(255, 193, 7, 0.9);
+  color: #1a1a1a;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: bold;
+  text-align: center;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* Responsive adjustments */
+@media (max-width: 48rem) {
+  #doudizhu-player-name-bar {
+    font-size: 0.85rem;
+    gap: 0.25rem;
+  }
+  
+  #doudizhu-player-name-bar .pname {
+    padding: 0.188rem 0.375rem;
+    font-size: 0.8rem;
+  }
+  
+  .controls {
+    gap: 0.375rem;
+  }
+  
+  .controls .btn {
+    min-width: 4.375rem;
+    padding: 0.625rem 0.375rem;
+    font-size: 0.9rem;
+  }
+  
+  #doudizhu-move-record-panel {
+    max-width: none;
+  }
+}
+
+@media (max-width: 30rem) {
+  #doudizhu-player-name-bar {
+    flex-wrap: wrap;
+  }
+  
+  .controls {
+    padding: 0 0.5rem;
+  }
+  
+  .controls .btn {
+    min-width: calc(50% - 0.375rem);
+  }
+  
+  #btn-doudizhu-restart,
+  #btn-doudizhu-undo {
+    min-width: calc(50% - 0.375rem);
+  }
+}
+
+/* Turn indicator colors for Dou Dizhu */
+#doudizhu-turn-indicator.turn {
+  color: #ffd700;
+}
+
+#doudizhu-turn-indicator.turn.landlord-turn {
+  color: #ff5252;
+}
+
+#doudizhu-turn-indicator.turn.farmer-turn {
+  color: #4db6ac;
+}
+
+/* Card selection highlight in renderer is handled by canvas */
+
+/* Online side column for Dou Dizhu */
+#online-side-column-doudizhu {
+  width: 15rem;
+  min-width: 13.75rem;
+}
+
+/* Game header status bar: turn indicator centred, play hint beside it */
+#view-doudizhu .status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  font-size: 1.3rem;
+  font-weight: bold;
+  width: 100%;
+}
+
+#doudizhu-hint-play {
+  color: #ffd700;
+  font-weight: bold;
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  #view-doudizhu .status-bar {
+    font-size: 1.4rem;
+  }
+}
+
+@media (min-width: 68.75rem) {
+  #view-doudizhu .status-bar {
+    font-size: 1.55rem;
+  }
+}
+
+/* #endregion */

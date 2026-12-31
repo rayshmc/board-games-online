@@ -1,13 +1,15 @@
 // #region Gomoku Online Configuration
 // This config is passed to online-shared modules to parameterize them for Gomoku.
-import { getInitialBoard, BLACK, WHITE, BOARD_SIZE, isBoardFull, checkWin } from './configurable-rules.js';
+import { getInitialBoard, BLACK, WHITE, BOARD_SIZE, isBoardFull, checkWin, isForbiddenMove } from './configurable-rules.js';
+import { getRuleFlag } from '../shared/rule-flags.js';
 
 export const ONLINE_CONFIG = {
   gamePrefix: 'gomoku',
+  sessionKey: 'gomoku_session',
   paths: {
-    onlineUsers: 'gomoku_online_users',
-    takenNames: 'gomoku_taken_names',
-    rooms: 'gomoku-rooms'
+    onlineUsers: 'online_users',
+    takenNames: 'taken_names',
+    rooms: 'rooms'
   },
   roomDisplayPrefix: '五子棋桌',
   seatLabels: {
@@ -43,8 +45,15 @@ export const ONLINE_CONFIG = {
   // Game-specific functions
   initialBoardFn: getInitialBoard,
   initialTurn: BLACK,
-  validateMoveFn: (board, fromR, fromC, toR, toC, turn) =>
-    board[toR] && board[toR][toC] === null,
+  validateMoveFn: (board, fromR, fromC, toR, toC, turn) => {
+    // Basic validation: target cell must exist and be empty
+    if (!board[toR] || board[toR][toC] !== null) return false;
+    // Renju forbidden-move enforcement for Black (when rule flag enabled)
+    if (turn === BLACK && getRuleFlag('gomoku', 'forbiddenMoves')) {
+      return !isForbiddenMove(board, toR, toC, BLACK, BOARD_SIZE);
+    }
+    return true;
+  },
   checkGameStateFn: (controller) => {
     if (controller.isGameOver) return;
     

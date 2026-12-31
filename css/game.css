@@ -3,12 +3,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 0.75rem;
   width: 100%;
   height: 100%;
-  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95)));
-  padding: 16px;
+  max-width: none;
+  padding: 1rem;
   box-sizing: border-box;
   min-height: 0;
 }
@@ -17,7 +17,7 @@
    don't push the board past the bottom of the screen. */
 @supports (height: 100dvh) {
   .game-wrapper {
-    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95)));
+    max-width: none;
   }
 }
 
@@ -25,35 +25,35 @@
    move record and the spectator list + chat column), so give it extra width to
    let the board scale up without squeezing them. */
 body.online-chess .game-wrapper {
-  max-width: max(500px, min(1800px, calc((100vh - 220px) * 0.95 + 600px)));
+  max-width: max(31.25rem, min(112.5rem, calc((100vh) * 0.95 + 37.5rem)));
   box-sizing: border-box;
 }
 
 /* LOCAL mode: board + move record panel only. Give extra width so board
    can scale up without being squeezed by the record panel. */
 body:not(.online-chess):not(.online-gomoku) .game-wrapper {
-  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95 + 200px)));
+  max-width: max(31.25rem, min(100rem, calc((100vh) * 0.95 + 12.5rem)));
   box-sizing: border-box;
 }
 
 /* LOCAL Gomoku mode: same treatment */
 body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
-  max-width: max(500px, min(1600px, calc((100vh - 220px) * 0.95 + 200px)));
+  max-width: max(31.25rem, min(100rem, calc((100vh) * 0.95 + 12.5rem)));
   box-sizing: border-box;
 }
 
 /* Dynamic viewport height support for local modes */
 @supports (height: 100dvh) {
   body:not(.online-chess):not(.online-gomoku) .game-wrapper {
-    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95 + 200px)));
+    max-width: max(31.25rem, min(100rem, calc((100dvh) * 0.95 + 12.5rem)));
   }
   body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
-    max-width: max(500px, min(1600px, calc((100dvh - 220px) * 0.95 + 200px)));
+    max-width: max(31.25rem, min(100rem, calc((100dvh) * 0.95 + 12.5rem)));
   }
 }
 @supports (height: 100dvh) {
   body.online-chess .game-wrapper {
-    max-width: max(500px, min(1800px, calc((100dvh - 220px) * 0.95 + 600px)));
+    max-width: max(31.25rem, min(112.5rem, calc((100dvh) * 0.95 + 37.5rem)));
   }
 }
 
@@ -73,6 +73,7 @@ body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
   animation: fadeOutStatus 1.2s forwards; 
 }
 .turn.winner { color: #ffd700; font-size: 1.2rem; }
+.turn-sub { font-size: 0.85rem; color: #aaa; display: block; margin-top: 0.15rem; }
 
 @keyframes fadeOutStatus {
   0% { opacity: 1; }
@@ -83,9 +84,9 @@ body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
 .board-container {
   width: 100%;
   aspect-ratio: 9 / 10;
-  background-color: #e2c08d;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  background-color: #1a3a1a; /* Match the dark green felt color from board.js */
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.5);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -96,7 +97,7 @@ canvas {
   width: 100%;
   height: 100%;
   display: block;
-  border-radius: 8px;
+  border-radius: 0.5rem;
 }
 
 /* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋) and special action buttons.
@@ -104,7 +105,7 @@ canvas {
    type scale keeps growing on desktops. */
 .btn.btn-danger {
   background-color: #c62828;
-  min-height: 54px;
+  min-height: 3.375rem;
   font-size: 1.05rem;
 }
 .btn.btn-danger:hover {
@@ -112,7 +113,7 @@ canvas {
 }
 .btn.btn-warn {
   background-color: #f57c00;
-  min-height: 54px;
+  min-height: 3.375rem;
   font-size: 1.05rem;
 }
 .btn.btn-warn:hover {
@@ -120,11 +121,11 @@ canvas {
 }
 .request-actions {
   display: flex;
-  gap: 12px;
+  gap: 0.75rem;
 }
 .request-actions button {
   flex: 1;
-  min-height: 50px;
+  min-height: 3.125rem;
   font-size: 1.15rem;
 }
 /* Request buttons (請求重開 / 悔棋 / 認輸 / 和棋).
@@ -132,7 +133,7 @@ canvas {
    type scale keeps growing on desktops. */
 .controls {
   display: flex;
-  gap: 12px;
+  gap: 0.75rem;
   width: 100%;
 }
 
@@ -141,10 +142,10 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 50px;
-  padding: 12px 8px;
+  min-height: 3.125rem;
+  padding: 0.75rem 0.5rem;
   border: none;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background-color: #4a6348;
   color: #ffffff;
   font-size: 1.05rem;
@@ -184,18 +185,18 @@ canvas {
 @keyframes restartAttention {
   0%, 100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.75), 0 0 10px 2px rgba(255, 215, 0, 0.55);
+    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.75), 0 0 0.625rem 0.125rem rgba(255, 215, 0, 0.55);
   }
   50% {
     transform: scale(1.07);
-    box-shadow: 0 0 0 10px rgba(255, 215, 0, 0), 0 0 22px 8px rgba(255, 215, 0, 0.85);
+    box-shadow: 0 0 0 0.625rem rgba(255, 215, 0, 0), 0 0 1.375rem 0.5rem rgba(255, 215, 0, 0.85);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn.restart-attention {
     animation: none;
-    box-shadow: 0 0 0 4px rgba(255, 215, 0, 0.8), 0 0 18px 6px rgba(255, 215, 0, 0.6);
+    box-shadow: 0 0 0 0.25rem rgba(255, 215, 0, 0.8), 0 0 1.125rem 0.375rem rgba(255, 215, 0, 0.6);
   }
 }
 
@@ -206,7 +207,7 @@ canvas {
    .btn / .btn-danger / .btn:active, so no !important is needed. */
 body.online-chess #btn-restart {
   background-color: #1565c0;
-  border: 1px solid #0d47a1;
+  border: 0.063rem solid #0d47a1;
 }
 body.online-chess #btn-restart:hover:not(:disabled),
 body.online-chess #btn-restart:active:not(:disabled) {
@@ -215,7 +216,7 @@ body.online-chess #btn-restart:active:not(:disabled) {
 
 body.online-chess #btn-surrender {
   background-color: #8e0000;
-  border: 1px solid #5c0000;
+  border: 0.063rem solid #5c0000;
 }
 body.online-chess #btn-surrender:hover:not(:disabled),
 body.online-chess #btn-surrender:active:not(:disabled) {
@@ -225,7 +226,7 @@ body.online-chess #btn-surrender:active:not(:disabled) {
 /* Flip toggle button */
 #btn-flip-toggle.active {
   background-color: #2e7d32;
-  border: 1px solid #1b5e20;
+  border: 0.063rem solid #1b5e20;
 }
 #btn-flip-toggle.active:hover:not(:disabled),
 #btn-flip-toggle.active:active:not(:disabled) {
@@ -236,7 +237,7 @@ body.online-chess #btn-surrender:active:not(:disabled) {
    with distinct colours so they read differently from local mode. */
 body.online-gomoku #btn-gomoku-restart {
   background-color: #1565c0;
-  border: 1px solid #0d47a1;
+  border: 0.063rem solid #0d47a1;
 }
 body.online-gomoku #btn-gomoku-restart:hover:not(:disabled),
 body.online-gomoku #btn-gomoku-restart:active:not(:disabled) {
@@ -245,7 +246,7 @@ body.online-gomoku #btn-gomoku-restart:active:not(:disabled) {
 
 body.online-gomoku #btn-surrender-gomoku {
   background-color: #8e0000;
-  border: 1px solid #5c0000;
+  border: 0.063rem solid #5c0000;
 }
 body.online-gomoku #btn-surrender-gomoku:hover:not(:disabled),
 body.online-gomoku #btn-surrender-gomoku:active:not(:disabled) {
@@ -254,7 +255,7 @@ body.online-gomoku #btn-surrender-gomoku:active:not(:disabled) {
 
 body.online-gomoku #btn-draw-gomoku {
   background-color: #f57c00;
-  border: 1px solid #e65100;
+  border: 0.063rem solid #e65100;
 }
 body.online-gomoku #btn-draw-gomoku:hover:not(:disabled),
 body.online-gomoku #btn-draw-gomoku:active:not(:disabled) {
@@ -264,25 +265,46 @@ body.online-gomoku #btn-draw-gomoku:active:not(:disabled) {
 
 /* Medium screens (tablets / small laptops): grow the surrounding UI a bit so
    labels and buttons don't look tiny next to a bigger board. */
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   .status-bar { font-size: 1.3rem; }
   .btn {
-    min-height: 54px;
+    min-height: 3.375rem;
     font-size: 1.12rem;
   }
 }
 
 /* Large screens: grow the surrounding UI along with the board. */
-@media (min-width: 1100px) {
-  .game-wrapper { gap: 14px; }
+@media (min-width: 68.75rem) {
+  .game-wrapper { gap: 0.875rem; }
   .status-bar { font-size: 1.4rem; }
   .turn.winner { font-size: 1.55rem; }
   .player-name-bar { font-size: 1.15rem; }
-  .controls { gap: 16px; }
+  .controls { gap: 1rem; }
   .btn {
-    min-height: 60px;
+    min-height: 3.75rem;
     font-size: 1.2rem;
     letter-spacing: 0.02em;
   }
+}
+
+/* Centralized game error boundary fallback */
+.game-error-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 1300;
+  max-width: calc(100vw);
+  padding: 0.625rem 1.25rem;
+  border-radius: 0.625rem;
+  background: #b71c1c;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 0.25rem 1.125rem rgba(0, 0, 0, 0.4);
+}
+
+.game-error-banner.hidden {
+  display: none;
 }
 /* #endregion */

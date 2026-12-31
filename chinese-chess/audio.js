@@ -2,9 +2,18 @@
 class SoundEffects {
   constructor() {
     this.ctx = null;
+    this._userInteracted = false;
+    this._gestureHandler = null;
   }
 
   init() {
+    // Set up user gesture listener on first init
+    if (!this._gestureHandler) {
+      this._gestureHandler = () => this._onUserGesture();
+      document.addEventListener('click', this._gestureHandler, { once: true, passive: true });
+      document.addEventListener('touchstart', this._gestureHandler, { once: true, passive: true });
+      document.addEventListener('keydown', this._gestureHandler, { once: true, passive: true });
+    }
     if (!this.ctx) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioContext();
@@ -12,6 +21,19 @@ class SoundEffects {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
+  }
+
+  // Handle user gesture to resume AudioContext (autoplay policy)
+  _onUserGesture() {
+    this._userInteracted = true;
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  // Check if audio is ready (user has interacted and context is running)
+  isAudioReady() {
+    return this._userInteracted && this.ctx && this.ctx.state === 'running';
   }
 
   // 1. 普通落子聲 (Wood Block Click)
@@ -126,6 +148,14 @@ class SoundEffects {
       osc.start(now + idx * 0.15);
       osc.stop(now + idx * 0.15 + 0.25);
     });
+  }
+
+  // Cleanup: close AudioContext to prevent memory leaks
+  cleanup() {
+    if (this.ctx) {
+      this.ctx.close();
+      this.ctx = null;
+    }
   }
 }
 

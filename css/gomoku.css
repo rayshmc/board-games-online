@@ -1,44 +1,36 @@
 /* #region CELL 10: 五子棋 UI 佈局與回合指示器樣式 */
-/* Local mode: the move-record panel is absolutely positioned in the left margin
-   (see below), so it does not consume layout width. The wrapper therefore only
-   needs to reserve the same 336px of vertical chrome as online mode, leaving the
-   board itself at 100vh - 368px in both modes (the 32px wrapper padding plus the
-   336px chrome). Keeping the wrapper centered keeps the board centered too. */
+/* Desktop record/board columns and responsive stacking are defined in
+   responsive-modern.css. Keep the record panel in that layout flow. */
 #view-gomoku .gomoku-game-wrapper {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
+  gap: 0.75rem;
   width: 100%;
-  max-width: max(520px, min(1600px, calc(100vh - 336px)));
-  padding: 16px;
+  max-width: max(32.5rem, min(100rem, calc(100vh - 21rem)));
+  padding: 1rem;
   box-sizing: border-box;
   min-height: 0;
 }
 
 @supports (height: 100dvh) {
   #view-gomoku .gomoku-game-wrapper {
-    max-width: max(520px, min(1600px, calc(100dvh - 336px)));
+    max-width: max(32.5rem, min(100rem, calc(100dvh - 21rem)));
   }
 }
 
-/* ONLINE mode: the wrapper carries BOTH side panels (move record 200px +
-   spectator/chat 280px + two 16px gaps + 32px wrapper padding = 544px), i.e.
-   512px of panels/gaps beyond the bare board. The local wrapper has no layout
-   panel (the record panel floats in the margin), so this rule is 512px wider
-   than the local one, and the board itself stays at the same 100vh - 368px in
-   both modes.
+/* ONLINE mode: reserve space for the record and spectator/chat side panels.
    Higher specificity (ID + class) guarantees it overrides the base
    #view-gomoku .gomoku-game-wrapper rule. */
 #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
 body.online-gomoku #view-gomoku .gomoku-game-wrapper {
-  max-width: max(1032px, min(2112px, calc(100vh - 336px + 512px)));
+  max-width: max(64.5rem, min(132rem, calc(100vh - 21rem + 32rem)));
 }
 @supports (height: 100dvh) {
   #view-gomoku.body-online-gomoku .gomoku-game-wrapper,
   body.online-gomoku #view-gomoku .gomoku-game-wrapper {
-    max-width: max(1032px, min(2112px, calc(100dvh - 336px + 512px)));
+    max-width: max(64.5rem, min(132rem, calc(100dvh - 21rem + 32rem)));
   }
 }
 
@@ -51,19 +43,18 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 }
 
 /* Use the shared flex layout from record.css for board-and-record:
-   order 1: move-record-panel (left, absolutely positioned in local mode)
+   order 1: move-record-panel (left)
    order 2: board-container (center)
    order 3: online-side-column (right) */
 #view-gomoku .board-and-record {
   display: flex;
-  gap: 16px;
+  gap: 1rem;
   align-items: flex-start;
   justify-content: center;
   width: 100%;
   min-height: 0;
   /* Stretch to fill wrapper width despite align-items: center on parent */
   align-self: stretch;
-  /* Anchor for the absolutely positioned local move-record panel. */
   position: relative;
 }
 
@@ -74,32 +65,27 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
   order: 2;
 }
 
-/* Move-record panel. In local mode it floats to the LEFT of the board (outside
-   the flex flow) so the board stays centered on the page. Online mode restores
-   it to a normal in-row panel below. */
+/* The shared desktop grid reserves a column to the left of the board. */
 #view-gomoku .move-record-panel {
-  position: absolute;
-  top: 0;
-  right: 100%;
-  margin-right: 16px;
-  width: 200px;
+  position: static;
+  width: 12.5rem;
   max-height: 40vh;
-  flex: 0 0 200px;
+  flex: 0 0 12.5rem;
   display: flex;
   flex-direction: column;
   background: rgba(0, 0, 0, 0.35);
-  border: 1px solid #5c4033;
-  border-radius: 8px;
+  border: 0.063rem solid #5c4033;
+  border-radius: 0.5rem;
   overflow: hidden;
   order: 1;
 }
 
 /* Live board: right-hand column holding the spectator list + chat. */
 #view-gomoku .online-side-column {
-  flex: 0 0 280px;
+  flex: 0 0 17.5rem;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
   min-height: 0;
   max-height: 62vh;
   order: 3;
@@ -107,8 +93,8 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 
 /* Not enough room beside the board: stack panels vertically under board.
    Order: Board (top) -> Chat/Side Column -> Record Panel.
-   Breakpoint at 720px for mobile (matches responsive.css and record.css). */
-@media (max-width: 720px) {
+   Breakpoint at 45rem for mobile (matches responsive.css and record.css). */
+@media (max-width: 62rem) {
   #view-gomoku .board-and-record {
     flex-direction: column;
     align-items: stretch;
@@ -142,14 +128,14 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 
 /* Online mode on desktop keeps the record panel inside the flex row, to the left
    of the board, because the wrapper is widened to fit both side panels. */
-@media (min-width: 721px) {
+@media (min-width: 45.063rem) {
   #view-gomoku.body-online-gomoku .move-record-panel,
   body.online-gomoku #view-gomoku .move-record-panel {
     position: static;
     right: auto;
-    width: 200px;
+    width: 12.5rem;
     margin-right: 0;
-    flex: 0 0 200px;
+    flex: 0 0 12.5rem;
     max-height: 62vh;
     order: 1;
   }
@@ -164,7 +150,8 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
   body.online-gomoku #view-gomoku .board-and-record .board-container {
     flex: 0 0 auto;
     max-width: 100%;
-    max-height: calc(100dvh - 420px);
+    max-height: calc(100vh - 26.25rem);
+    max-height: calc(100dvh - 26.25rem);
     margin: 0 auto;
     align-self: center;
   }
@@ -184,8 +171,8 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 
 #gomoku-turn-indicator {
   display: inline-block;
-  padding: 6px 16px;
-  border-radius: 6px;
+  padding: 0.375rem 1rem;
+  border-radius: 0.375rem;
   font-size: 1.1rem;
   font-weight: bold;
   transition: color 0.2s ease;
@@ -229,22 +216,22 @@ body.online-gomoku .player-name-bar {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 0.75rem;
   background: rgba(0, 0, 0, 0.25);
-  border-radius: 8px;
-  padding: 6px 12px;
-  margin-top: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  margin-top: 0.5rem;
+  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
 }
 
 body.online-gomoku .player-name-bar .pname {
   background: rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  border-radius: 0.375rem;
   transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 body.online-gomoku .player-name-bar .pname.me {
-  outline: 2px solid #ffd700;
+  outline: 0.125rem solid #ffd700;
 }
 
 body.online-gomoku .player-name-bar .pname.me::after {
@@ -259,18 +246,18 @@ body.online-gomoku .player-name-bar .pname.turn-active {
 }
 body.online-gomoku .player-name-bar .pname.turn-active::before {
   content: '▶';
-  margin-right: 6px;
+  margin-right: 0.375rem;
   font-size: 0.9em;
   color: #ffd700;
 }
 body.online-gomoku .player-name-bar .black-side.turn-active {
   background: rgba(77, 182, 172, 0.4);
-  box-shadow: 0 0 14px rgba(77, 182, 172, 0.85), inset 0 0 0 2px #4db6ac;
+  box-shadow: 0 0 0.875rem rgba(77, 182, 172, 0.85), inset 0 0 0 0.125rem #4db6ac;
   transform: scale(1.05);
 }
 body.online-gomoku .player-name-bar .white-side.turn-active {
   background: rgba(240, 240, 240, 0.5);
-  box-shadow: 0 0 14px rgba(240, 240, 240, 0.8), inset 0 0 0 2px #e0e0e0;
+  box-shadow: 0 0 0.875rem rgba(240, 240, 240, 0.8), inset 0 0 0 0.125rem #e0e0e0;
   color: #1e261c;
   transform: scale(1.05);
 }

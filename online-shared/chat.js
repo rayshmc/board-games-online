@@ -6,7 +6,37 @@ import { getDb, getConfig } from './online-context.js';
 
 const MAX_MESSAGE_LENGTH = 120;
 const MAX_RENDERED_MESSAGES = 60;
-const DEFAULT_STALE_MS = 45000;
+const DEFAULT_STALE_MS = 15000;
+
+// Allowlist of valid CSS class suffixes for chat roles (used in className)
+// These are the only class names that can appear in 'chat-role <suffix>'
+// Values MUST match the return values of config.roleClass() for each game
+const VALID_ROLE_CLASSES = new Set([
+  'red', 'black', 'white',      // Chess, Gomoku
+  'landlord', 'farmer',         // Dou Dizhu
+  'unseated', 'spectator'       // All games
+]);
+
+// Username validation: allow alphanumeric, spaces, and common Unicode chars
+// Max 12 chars (matching username input maxlength)
+const USERNAME_MAX_LENGTH = 12;
+const USERNAME_REGEX = /^[\p{L}\p{N}\p{M}\s_\-\.]{1,12}$/u;
+
+function sanitizeRoleClass(roleClass) {
+  // Explicit allowlist: only return the roleClass if it's in our valid set
+  return VALID_ROLE_CLASSES.has(roleClass) ? roleClass : 'spectator';
+}
+
+function sanitizeUsername(name) {
+  if (typeof name !== 'string') return '匿名玩家';
+  const trimmed = name.trim();
+  if (!trimmed) return '匿名玩家';
+  // Allow safe chars only; sanitize BEFORE truncating so long names cannot
+  // bypass the character filter.
+  const sanitized = trimmed.replace(/[^\p{L}\p{N}\p{M}\s_\-\.]/gu, '').trim();
+  if (!sanitized) return '匿名玩家';
+  return sanitized.slice(0, USERNAME_MAX_LENGTH);
+}
 
 export function createChatWidgets(config) {
   const { paths, roleNames, roleShort, roleClass } = config;
@@ -22,6 +52,9 @@ export function createChatWidgets(config) {
 
   // ChatPanel: ONE shared channel for the whole room
   class ChatPanel {
+    /**
+     * @param {{ roomId?: string | null, userId?: string, username?: string, role?: string }} [options]
+     */
     constructor({ roomId, userId, username, role = 'spectator' } = {}) {
       this.roomId = roomId || null;
       this.userId = userId || '';
@@ -34,6 +67,8 @@ export function createChatWidgets(config) {
       this.messagesEl = null;
       this.inputEl = null;
       this.hintEl = null;
+      this._lastMessageTime = 0;
+      this._messageCooldownMs = 2000; // 2 second cooldown between messages
     }
 
     mount(rootEl, roomId) {
@@ -138,6 +173,12 @@ export function createChatWidgets(config) {
     _renderMessages() {
       const listEl = this.messagesEl;
       if (!listEl) return;
+
+      // Preserve input focus state and value during re-render
+      const inputEl = this.inputEl;
+      const hadFocus = inputEl && document.activeElement === inputEl;
+      const inputValue = inputEl ? inputEl.value : '';
+
       listEl.innerHTML = '';
 
       if (this.messages.length === 0) {
@@ -145,40 +186,50 @@ export function createChatWidgets(config) {
         empty.className = 'chat-empty';
         empty.textContent = '目前還沒有訊息，快來開個話題吧！';
         listEl.appendChild(empty);
-        return;
+      } else {
+        this.messages.forEach(m => {
+          const row = document.createElement('div');
+          row.className = 'chat-msg' + (m.uid && m.uid === this.userId ? ' me' : '');
+
+          const badge = document.createElement('span');
+          // Sanitize roleClass through allowlist to prevent XSS via CSS class injection
+          const safeRoleClass = sanitizeRoleClass(roleClass(m.role));
+          badge.className = 'chat-role ' + safeRoleClass;
+          // roleShort output is used as textContent (safe), but we still validate role
+          badge.textContent = roleShort(m.role);
+          row.appendChild(badge);
+
+          const author = document.createElement('span');
+          author.className = 'chat-author';
+          // Sanitize username: limit length, allow safe chars only
+          author.textContent = sanitizeUsername(m.name);
+          row.appendChild(author);
+
+          const text = document.createElement('span');
+          text.className = 'chat-text';
+          text.textContent = m.text;
+          row.appendChild(text);
+
+          const time = formatTime(m.ts);
+          if (time) {
+            const timeEl = document.createElement('span');
+            timeEl.className = 'chat-time';
+            timeEl.textContent = time;
+            row.appendChild(timeEl);
+          }
+
+          listEl.appendChild(row);
+        });
       }
 
-      this.messages.forEach(m => {
-        const row = document.createElement('div');
-        row.className = 'chat-msg' + (m.uid && m.uid === this.userId ? ' me' : '');
-
-        const badge = document.createElement('span');
-        badge.className = 'chat-role ' + roleClass(m.role);
-        badge.textContent = roleShort(m.role);
-        row.appendChild(badge);
-
-        const author = document.createElement('span');
-        author.className = 'chat-author';
-        author.textContent = m.name;
-        row.appendChild(author);
-
-        const text = document.createElement('span');
-        text.className = 'chat-text';
-        text.textContent = m.text;
-        row.appendChild(text);
-
-        const time = formatTime(m.ts);
-        if (time) {
-          const timeEl = document.createElement('span');
-          timeEl.className = 'chat-time';
-          timeEl.textContent = time;
-          row.appendChild(timeEl);
-        }
-
-        listEl.appendChild(row);
-      });
-
       listEl.scrollTop = listEl.scrollHeight;
+
+      // Restore focus and value if input had focus
+      if (hadFocus && inputEl) {
+        inputEl.value = inputValue;
+        // Use setTimeout to ensure focus happens after DOM updates
+        setTimeout(() => inputEl.focus(), 0);
+      }
     }
 
     setRole(role) {
@@ -198,13 +249,24 @@ export function createChatWidgets(config) {
       const raw = (this.inputEl.value || '').trim();
       if (!raw) return;
 
+      // Client-side rate limiting: 2 second cooldown between messages
+      const now = Date.now();
+      if (now - this._lastMessageTime < this._messageCooldownMs) {
+        if (this.hintEl) {
+          const waitSec = Math.ceil((this._messageCooldownMs - (now - this._lastMessageTime)) / 1000);
+          this.hintEl.textContent = '請等待 ' + waitSec + ' 秒後再發送訊息';
+        }
+        return;
+      }
+      this._lastMessageTime = now;
+
       const text = raw.slice(0, MAX_MESSAGE_LENGTH);
       this.inputEl.value = '';
 
       const db = getDb();
       push(ref(db, `${paths.rooms}/${this.roomId}/chat`), {
         uid: this.userId,
-        name: this.username,
+        name: sanitizeUsername(this.username),
         role: this.role,
         text,
         ts: Date.now()
@@ -219,6 +281,9 @@ export function createChatWidgets(config) {
 
   // SpectatorList: realtime subscription, filter stale entries, mark self
   class SpectatorList {
+    /**
+     * @param {{ roomId?: string | null, userId?: string, staleMs?: number }} [options]
+     */
     constructor({ roomId, userId, staleMs = DEFAULT_STALE_MS } = {}) {
       this.roomId = roomId || null;
       this.userId = userId || '';
@@ -230,6 +295,9 @@ export function createChatWidgets(config) {
       this._unsubscribers = [];
     }
 
+    /**
+     * @param {{ listEl?: HTMLElement | null, countEl?: HTMLElement | null, emptyText?: string, onChange?: (entries: any[]) => void, roomId?: string }} [options]
+     */
     mount({ listEl, countEl, emptyText, onChange, roomId } = {}) {
       if (roomId) this.roomId = roomId;
       if (!this.roomId) return;
@@ -253,7 +321,7 @@ export function createChatWidgets(config) {
           if (now - (s.lastSeen || 0) > this.staleMs) return;
           entries.push({
             uid,
-            name: s.name || '匿名玩家',
+            name: sanitizeUsername(s.name || '匿名玩家'),
             joinedAt: s.joinedAt || 0,
             me: uid === this.userId
           });

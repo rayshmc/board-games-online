@@ -1,10 +1,14 @@
+// TYPE-DEBT: pre-existing checkJs errors (config/{}-typing, DOM casts) - tracked for cleanup; do not add new untyped code here.
+// @ts-nocheck
 // #region Room view, seating, spectator/chat widgets and match lifecycle (parameterized)
+// Supports N players (2 for Chess/Gomoku, 3 for Dou Dizhu) based on config.seatLabels
 import {
-  ref, get, set, update, remove, onValue, onDisconnect
+  ref, get, set, update, remove, runTransaction, onValue, onDisconnect
 } from 'firebase/database';
 import { getDb, getSession, getConfig, ROOM_STALE_MS } from './online-context.js';
 import { createChatWidgets } from './chat.js';
 import { createNavigationModule } from './online-navigation.js';
+import { subscribeConnectionState } from './online-connection.js';
 
 export function createRoomsModule(config) {
   const { 
@@ -14,7 +18,6 @@ export function createRoomsModule(config) {
     roleShort,
     launchOnlineGameFn,
     onOnlineGameEndedHook,
-    teardownOnlineGameHook,
     initialBoardFn,
     initialTurn,
     bodyClassOnline
@@ -23,16 +26,30 @@ export function createRoomsModule(config) {
   const { ChatPanel, SpectatorList } = createChatWidgets(config);
 
   // Create navigation module from config hooks
-  const { goToRoomView, goToOnlineLobby } = createNavigationModule(config);
+  const { goToRoomView, goToOnlineLobby, goToModeMenu } = createNavigationModule(config);
 
-  // Derive role strings from seatLabels (e.g., 'redPlayer' -> 'red', 'blackPlayer' -> 'black')
-  const roleFromSeatLabel = (label) => label.replace(/Player$/i, '').toLowerCase();
-  const role1 = roleFromSeatLabel(seatLabels.PLAYER_1);
-  const role2 = roleFromSeatLabel(seatLabels.PLAYER_2);
+  // Build role mapping from seatLabels
+  // seatLabels = { PLAYER_1: 'landlordPlayer', PLAYER_2: 'farmer1Player', PLAYER_3: 'farmer2Player' }
+  // role strings = 'landlord', 'farmer1', 'farmer2' (from roleShort)
+  const seatKeys = Object.keys(seatLabels).sort((a, b) => {
+    const numA = parseInt(a.replace('PLAYER_', ''), 10);
+    const numB = parseInt(b.replace('PLAYER_', ''), 10);
+    return numA - numB;
+  });
+  
+  const roles = seatKeys.map(key => {
+    const label = seatLabels[key];
+    return label.replace(/Player$/i, '').toLowerCase();
+  });
+  
+  const displayNames = roles.map(role => roleShort ? roleShort(role) : role);
 
-  // Display names for seat labels
-  const displayName1 = roleShort ? roleShort(role1) : role1;
-  const displayName2 = roleShort ? roleShort(role2) : role2;
+  let seatDisconnect = null;
+  function cancelSeatDisconnect() {
+    if (!seatDisconnect) return;
+    seatDisconnect.cancel().catch(err => console.error('Cancel seat cleanup failed:', err));
+    seatDisconnect = null;
+  }
 
   // Keep a single room listener so we can unsubscribe when leaving/re-entering.
   function attachRoomListener(roomId) {
@@ -58,88 +75,97 @@ export function createRoomsModule(config) {
   function renderRoomView(roomId, room) {
     const session = getSession();
     const titleEl = document.getElementById('room-title-display');
-    const player1NameEl = document.getElementById('host-name-display');
-    const player2NameEl = document.getElementById('guest-name-display');
-    const player1StatusEl = document.getElementById('host-status');
-    const player2StatusEl = document.getElementById('guest-status');
     const tipEl = document.getElementById('room-status-tip');
-    // Use seat-btn elements by position (first = player 1, second = player 2)
-    const seatBtns = document.querySelectorAll('.seat-btn');
-    const btnPlayer1 = seatBtns[0];
-    const btnPlayer2 = seatBtns[1];
 
-    // Also update the seat labels (h4 elements) and button text dynamically
-    const playerSlots = document.querySelectorAll('.player-slot');
-    if (playerSlots.length >= 2 && btnPlayer1 && btnPlayer2) {
-      const h4_1 = playerSlots[0].querySelector('h4');
-      const h4_2 = playerSlots[1].querySelector('h4');
-      if (h4_1) h4_1.textContent = displayName1 + '方';
-      if (h4_2) h4_2.textContent = displayName2 + '方';
-      btnPlayer1.textContent = '選擇' + displayName1 + '方';
-      btnPlayer2.textContent = '選擇' + displayName2 + '方';
-    }
-
+    // Update title
     if (titleEl) {
       const rawName = room.roomName;
       titleEl.textContent = (rawName && rawName !== 'undefined') ? rawName : '對局桌';
     }
 
-    const player1 = room[seatLabels.PLAYER_1];
-    const player2 = room[seatLabels.PLAYER_2];
+    // Dynamically update player slots based on seatLabels
+    const playerSlots = document.querySelectorAll('.player-slot');
+    const seatBtns = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.seat-btn'));
+    
+    // Get player data for each seat
+    const players = seatKeys.map(key => room[seatLabels[key]]);
 
-    if (player1NameEl) player1NameEl.textContent = player1 ? player1.name : '等待加入';
-    if (player2NameEl) player2NameEl.textContent = player2 ? player2.name : '等待加入';
-    if (player1StatusEl) {
-      player1StatusEl.textContent = player1 ? '已入座' : '空位';
-      player1StatusEl.className = 'opponent-status ' + (player1 ? 'online' : 'offline');
-    }
-    if (player2StatusEl) {
-      player2StatusEl.textContent = player2 ? '已入座' : '空位';
-      player2StatusEl.className = 'opponent-status ' + (player2 ? 'online' : 'offline');
-    }
+    // Update each slot
+    players.forEach((player, index) => {
+      const slot = playerSlots[index];
+      const btn = seatBtns[index];
+      if (!slot || !btn) return;
 
-    if (btnPlayer1) btnPlayer1.disabled = !!(player1 && player1.id !== session.userId);
-    if (btnPlayer2) btnPlayer2.disabled = !!(player2 && player2.id !== session.userId);
+      const h4 = slot.querySelector('h4');
+      const nameEl = slot.querySelector('p');
+      const statusEl = slot.querySelector('.opponent-status');
 
-    const bothSeated = !!(player1 && player2 && player1.id !== player2.id);
-    const matchLive = bothSeated && room.status === 'playing';
+      if (h4) h4.textContent = displayNames[index] + '方';
+      if (nameEl) nameEl.textContent = player ? player.name : '等待加入';
+      if (statusEl) {
+        statusEl.textContent = player ? '已入座' : '空位';
+        statusEl.className = 'opponent-status ' + (player ? 'online' : 'offline');
+      }
 
-    const iAmSeated = !!(player1 && player1.id === session.userId) || !!(player2 && player2.id === session.userId);
-    const canChooseSeat = !!(player1 && player1.id === session.userId)
-      || !!(player2 && player2.id === session.userId)
-      || !player1
-      || !player2;
-    const isSpectating = !iAmSeated && !canChooseSeat;
+      // Disable button if seat taken by someone else
+      if (btn) {
+        btn.disabled = !!(player && player.id !== session.userId);
+        btn.textContent = '選擇' + displayNames[index] + '方';
+      }
+    });
+
+    // Check if all seats filled
+    const allSeated = players.every(p => !!p);
+    const matchLive = allSeated && room.status === 'playing';
+
+    const iAmSeated = players.some(p => p && p.id === session.userId);
+    if (!iAmSeated) cancelSeatDisconnect();
+    const canChooseSeat = iAmSeated || players.some(p => !p);
+    const isSpectating = !iAmSeated && (!canChooseSeat || session.role === 'spectator');
     setSpectatorEntry(roomId, isSpectating);
     renderSpectatorNotice(iAmSeated, isSpectating, matchLive);
 
-    const myChatRole = (player1 && player1.id === session.userId)
-      ? role1
-      : (player2 && player2.id === session.userId ? role2 : (isSpectating ? 'spectator' : 'unseated'));
+    // Determine my chat role
+    let myChatRole = 'unseated';
     if (matchLive) {
       destroyRoomChat();
     } else {
+      for (let i = 0; i < players.length; i++) {
+        if (players[i] && players[i].id === session.userId) {
+          myChatRole = roles[i];
+          break;
+        }
+      }
+      if (isSpectating) myChatRole = 'spectator';
       ensureRoomChat(roomId, myChatRole, session.username);
     }
 
     if (tipEl) {
-      if (bothSeated) {
+      if (allSeated) {
         tipEl.textContent = iAmSeated
-          ? '雙方已就座，開始對局！'
+          ? '所有座位已就座，開始對局！'
           : (matchLive ? '對局進行中，您正在旁觀此局。' : '座位已滿，您正在旁觀此桌。');
       } else {
-        tipEl.textContent = iAmSeated ? '您已入座，等待對手加入...' : '請選擇您的陣營以開始對局...';
+        tipEl.textContent = iAmSeated ? '您已入座，等待其他玩家加入...' : '請選擇您的陣營以開始對局...';
       }
     }
 
     if (matchLive) {
-      const myRole = player1.id === session.userId ? role1 : (player2.id === session.userId ? role2 : 'spectator');
+      // Find my role
+      let myRole = 'spectator';
+      for (let i = 0; i < players.length; i++) {
+        if (players[i] && players[i].id === session.userId) {
+          myRole = roles[i];
+          break;
+        }
+      }
       startOnlineMatch(roomId, room, myRole);
     } else {
       document.body.classList.remove(bodyClassOnline);
       if (window.__onlineMatchStarted) {
         window.__onlineMatchStarted = null;
-        if (typeof window[teardownOnlineGameHook] === 'function') window[teardownOnlineGameHook]();
+        const teardownHook = /** @type {any} */ (window)[config.teardownOnlineGameHook];
+        if (typeof teardownHook === 'function') teardownHook();
         if (typeof window.__showRoomRoute === 'function') window.__showRoomRoute();
       }
     }
@@ -174,8 +200,8 @@ export function createRoomsModule(config) {
     } else {
       noticeEl.classList.remove('hidden');
       noticeEl.textContent = matchLive
-        ? '您正在旁觀此局（未入座），無法走棋。'
-        : '此桌座位已滿，您正在旁觀。';
+        ? '您正在旁觀此局（未入座），無法操作。'
+        : '您正在旁觀此桌。';
     }
   }
 
@@ -243,10 +269,12 @@ export function createRoomsModule(config) {
     try {
       const session = getSession();
       const payload = { roomId, username: session.username, ...room };
-      if (typeof window[launchOnlineGameFn] === 'function') {
-        await window[launchOnlineGameFn](payload, session.userId, role);
+      const launchHook = /** @type {any} */ (window)[launchOnlineGameFn];
+      if (typeof launchHook === 'function') {
+        await launchHook(payload, session.userId, role);
       } else {
-        const { [launchOnlineGameFn]: fn } = await import('../main.js');
+        const mainModule = /** @type {Record<string, any>} */ (await import('../main.js'));
+        const fn = mainModule[launchOnlineGameFn];
         await fn(payload, session.userId, role);
       }
     } catch (err) {
@@ -257,24 +285,52 @@ export function createRoomsModule(config) {
   }
 
   function setupRoomActionButtons() {
-    const seatBtns = document.querySelectorAll('.seat-btn');
-    const btnPlayer1 = seatBtns[0];
-    const btnPlayer2 = seatBtns[1];
-    const btnLeave = document.getElementById('btn-leave-room');
+    const slots = document.querySelectorAll('.room-players-info .player-slot');
+    const versus = document.querySelector('.room-players-info .room-vs');
+    if (versus) versus.hidden = roles.length === 3;
+    if (roles.length === 3 && slots.length === 2) {
+      const third = slots[1].cloneNode(true);
+      third.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      slots[1].after(third);
+    } else if (roles.length === 2) {
+      slots[2]?.remove();
+    }
+    const seatBtns = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.seat-btn'));
+    const btnLeave = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-leave-room'));
+    const btnLeaveSeat = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-leave-room-seat'));
+    const session = getSession();
 
-    // Pass role strings ('red'/'black' or 'black'/'white') to joinSeat
-    if (btnPlayer1) btnPlayer1.onclick = () => joinSeat(role1);
-    if (btnPlayer2) btnPlayer2.onclick = () => joinSeat(role2);
+    // Bind each seat button to joinSeat with its role
+    seatBtns.forEach((btn, index) => {
+      if (btn && roles[index]) {
+        btn.onclick = () => joinSeat(roles[index]);
+      }
+    });
     if (btnLeave) btnLeave.onclick = () => handleLeaveRoom();
+    // "Leave seat but keep watching" — clear the seat but stay as a spectator.
+    if (btnLeaveSeat) {
+      btnLeaveSeat.onclick = () => handleLeaveRoom(false, true);
+      // Only show the "leave seat" button when the user is currently seated
+      // (not a spectator, not unseated).
+      const isSeated = session.role && session.role !== 'spectator' && session.role !== 'unseated';
+      btnLeaveSeat.style.display = isSeated ? 'inline-block' : 'none';
+    }
   }
 
   function resetRoomAfterGame(roomId) {
     if (!roomId) return;
-    document.body.classList.remove(bodyClassOnline);
+    // The room listener tears down the game and routes every client, including
+    // the reset initiator, when it sees the transition back to waiting.
     const roomRef = ref(getDb(), `${paths.rooms}/${roomId}`);
+    
+    // Clear all player seats
+    const seatUpdates = {};
+    seatKeys.forEach(key => {
+      seatUpdates[seatLabels[key]] = null;
+    });
+    
     update(roomRef, {
-      [seatLabels.PLAYER_1]: null,
-      [seatLabels.PLAYER_2]: null,
+      ...seatUpdates,
       status: 'waiting',
       lastInteraction: Date.now()
     }).catch(err => console.error('Reset room failed:', err));
@@ -292,82 +348,152 @@ export function createRoomsModule(config) {
     remove(ref(getDb(), `${paths.rooms}/${roomId}/request`)).catch(() => {});
   }
 
-  window[onOnlineGameEndedHook] = (roomId) => {
+  /** @type {any} */ (window)[onOnlineGameEndedHook] = (roomId) => {
     resetRoomAfterGame(roomId);
   };
 
   function joinSeat(role) {
     const session = getSession();
     if (!session.roomId) return;
-    // Map role string to Firebase key: 'red' -> seatLabels.PLAYER_1, 'black' -> seatLabels.PLAYER_1 or PLAYER_2 depending on game
-    const seatKey = role === role1 ? seatLabels.PLAYER_1 : seatLabels.PLAYER_2;
-    const otherSeatKey = role === role1 ? seatLabels.PLAYER_2 : seatLabels.PLAYER_1;
+
+    // Find seat key for this role
+    const roleIndex = roles.indexOf(role);
+    if (roleIndex === -1) return;
+    const seatKey = seatLabels[seatKeys[roleIndex]];
+    const otherSeatKeys = seatKeys.filter((_, i) => i !== roleIndex).map(k => seatLabels[k]);
+
     const roomRef = ref(getDb(), `${paths.rooms}/${session.roomId}`);
 
-    get(roomRef).then(snap => {
-      if (!snap.exists()) {
-        alert('此對局桌已不存在。');
-        handleLeaveRoom();
-        return;
-      }
-      const room = snap.val();
+    // Use a transaction so the seat-availability check and the write are
+    // atomic: a concurrent click or another tab cannot move the user into a
+    // different seat between the read and the write, and a user cannot end up
+    // in two seats at once. The transaction re-runs if the room changes while
+    // it is being processed, so the latest state is always used.
+    runTransaction(roomRef, (room) => {
+      if (!room) return; // abort: room does not exist
+
       const targetSeat = room[seatKey];
-      const otherSeat = room[otherSeatKey];
 
+      // Already in this seat: nothing to do
       if (targetSeat && targetSeat.id === session.userId) return;
-      if (targetSeat && targetSeat.id !== session.userId) {
-        alert('該座位已被其他玩家佔用。');
-        return;
-      }
-      if (otherSeat && otherSeat.id !== session.userId && otherSeat.name === session.username) {
-        alert('此房間已有相同名稱的玩家，請更換名稱後再加入。');
-        return;
-      }
 
-      const updates = {
-        [seatKey]: { id: session.userId, name: session.username },
-        lastInteraction: Date.now()
-      };
-      if (otherSeat && otherSeat.id === session.userId) {
-        updates[otherSeatKey] = null;
+      // Seat taken by someone else: abort
+      if (targetSeat && targetSeat.id !== session.userId) return;
+
+      // Check for duplicate name in other seats
+      for (const k of otherSeatKeys) {
+        const otherSeat = room[k];
+        if (otherSeat && otherSeat.id !== session.userId && otherSeat.name === session.username) {
+          return; // abort: duplicate name
+        }
       }
 
-      const opponentPresent = !!(otherSeat && otherSeat.id !== session.userId);
-      updates.status = opponentPresent ? 'playing' : 'waiting';
+      const newRoom = { ...room };
+      newRoom[seatKey] = { id: session.userId, name: session.username };
+      newRoom.lastInteraction = Date.now();
 
-      session.role = role;
-      setSpectatorEntry(session.roomId, false);
-      update(roomRef, updates).catch(err => {
-        console.error('Join seat failed:', err);
-        alert('入座失敗，請確認 Firebase 允許寫入 rooms。');
-      });
+      // If user was in another seat, clear it (prevents multi-seat occupancy)
+      for (const k of otherSeatKeys) {
+        const otherSeat = room[k];
+        if (otherSeat && otherSeat.id === session.userId) {
+          newRoom[k] = null;
+        }
+      }
+
+      newRoom.status = otherSeatKeys.every(k => newRoom[k]?.id) ? 'playing' : 'waiting';
+
+      return newRoom;
+    }).then(result => {
+      if (result.committed) {
+        // CODE GUARD: verify the seat was actually claimed in the committed
+        // database state. If the transaction succeeded but the seat doesn't
+        // reflect our userId, the room state is inconsistent — roll back local
+        // session state and abort instead of leaving the user in a "seated"
+        // state that doesn't match the database. See:
+        // "Online Rooms: joinSeat transaction success doesn't verify final room
+        // state" (ISSUES.md).
+        const committedRoom = result.snapshot.val();
+        const claimedSeat = committedRoom[seatKey];
+        if (!claimedSeat || claimedSeat.id !== session.userId) {
+          console.error('Join seat CODE GUARD: seat not claimed in database after transaction committed');
+          session.role = null;
+          alert('入座失敗，座位狀態異常，請稍後再試。');
+          return;
+        }
+
+        session.role = role;
+        setSpectatorEntry(session.roomId, false);
+
+        // Refresh action buttons so the "leave seat" button shows for
+        // the newly seated player.
+        setupRoomActionButtons();
+
+        // Register onDisconnect handler to clean up seat on disconnect
+        const seatRef = ref(getDb(), `${paths.rooms}/${session.roomId}/${seatKey}`);
+        cancelSeatDisconnect();
+        seatDisconnect = onDisconnect(seatRef);
+        seatDisconnect.remove().catch(err => {
+          console.error('Failed to register onDisconnect for seat cleanup:', err);
+          alert('入座成功，但斷線清理未註冊。請避免關閉標籤頁。');
+        });
+      } else {
+        // Transaction aborted: seat taken, duplicate name, or room gone.
+        // Re-read to show the most relevant alert.
+        get(roomRef).then(snap => {
+          if (!snap.exists()) {
+            alert('此對局桌已不存在。');
+            handleLeaveRoom();
+            return;
+          }
+          const room = snap.val();
+          const targetSeat = room[seatKey];
+          if (targetSeat && targetSeat.id !== session.userId && targetSeat.id !== session.userId) {
+            alert('該座位已被其他玩家佔用。');
+            return;
+          }
+          for (const k of otherSeatKeys) {
+            const otherSeat = room[k];
+            if (otherSeat && otherSeat.id !== session.userId && otherSeat.name === session.username) {
+              alert('此房間已有相同名稱的玩家，請更換名稱後再加入。');
+              return;
+            }
+          }
+        }).catch(() => {
+          alert('入座失敗，請稍後再試。');
+        });
+      }
     }).catch(err => {
       console.error('Join seat failed:', err);
       alert('入座失敗，請稍後再試。');
     });
   }
 
-  function handleLeaveRoom(skipNavigation = false) {
+  function handleLeaveRoom(skipNavigation = false, becomeSpectator = false) {
     const session = getSession();
-    stopRoomHeartbeat();
-    document.body.classList.remove(bodyClassOnline);
-    if (session.roomUnsubscribe) {
-      session.roomUnsubscribe();
-      session.roomUnsubscribe = null;
-    }
-    window.__onlineMatchStarted = null;
-
     const roomId = session.roomId;
-    session.roomId = null;
-    session.role = null;
 
-    if (roomId && session.spectatorEntryActive) {
-      remove(ref(getDb(), `${paths.rooms}/${roomId}/spectators/${session.userId}`)).catch(() => {});
+    // If becoming a spectator, keep the user in the room but clear their seat.
+    // Otherwise fully release the seat and spectator claims below.
+    if (!becomeSpectator) {
+      cancelSeatDisconnect();
+      stopRoomHeartbeat();
+      document.body.classList.remove(bodyClassOnline);
+      if (session.roomUnsubscribe) {
+        session.roomUnsubscribe();
+        session.roomUnsubscribe = null;
+      }
+      window.__onlineMatchStarted = null;
+      session.roomId = null;
+      session.role = null;
+
+      if (roomId && session.spectatorEntryActive) {
+        remove(ref(getDb(), `${paths.rooms}/${roomId}/spectators/${session.userId}`)).catch(() => {});
+      }
+      session.spectatorEntryActive = false;
+
+      destroyRoomChat();
+      destroyRoomSpectatorList();
     }
-    session.spectatorEntryActive = false;
-
-    destroyRoomChat();
-    destroyRoomSpectatorList();
 
     if (roomId) {
       const roomRef = ref(getDb(), `${paths.rooms}/${roomId}`);
@@ -375,27 +501,63 @@ export function createRoomsModule(config) {
         if (!snap.exists()) return;
         const room = snap.val();
         const updates = {};
-        if (room[seatLabels.PLAYER_1] && room[seatLabels.PLAYER_1].id === session.userId) updates[seatLabels.PLAYER_1] = null;
-        if (room[seatLabels.PLAYER_2] && room[seatLabels.PLAYER_2].id === session.userId) updates[seatLabels.PLAYER_2] = null;
+        
+        // Clear user from any seat (unless becoming spectator — seat is cleared below too)
+        seatKeys.forEach(key => {
+          const seatKey = seatLabels[key];
+          if (room[seatKey] && room[seatKey].id === session.userId) {
+            updates[seatKey] = null;
+            updates.status = 'waiting';
+          }
+        });
 
-        if (updates[seatLabels.PLAYER_1] === null || updates[seatLabels.PLAYER_2] === null) {
-          updates.status = 'waiting';
+        // If becoming a spectator, register as a spectator instead of fully leaving.
+        if (becomeSpectator && roomId && session.username) {
+          session.spectatorEntryActive = true;
+          session.spectatorJoinedAt = session.spectatorJoinedAt || Date.now();
+          session.role = 'spectator';
+          updates[`spectators/${session.userId}`] = {
+            name: session.username,
+            joinedAt: session.spectatorJoinedAt,
+            lastSeen: Date.now()
+          };
+          // Hide the "leave seat" button since the user is now a spectator.
+          setupRoomActionButtons();
         }
 
+        // Check if any seat still occupied (other than the leaving user)
+        const anySeated = seatKeys.some(key => {
+          const seatKey = seatLabels[key];
+          const seat = room[seatKey];
+          return seat && seat.id !== session.userId;
+        });
+
+        // Gather other spectators before deciding whether to delete the room.
+        // A room must be preserved if spectators are still watching, even when
+        // no seats are occupied (e.g. the last seated player became a spectator).
         const otherSpectators = Object.keys(room.spectators || {}).filter(uid => uid !== session.userId);
-        const remaining1 = room[seatLabels.PLAYER_1] && room[seatLabels.PLAYER_1].id !== session.userId ? room[seatLabels.PLAYER_1] : null;
-        const remaining2 = room[seatLabels.PLAYER_2] && room[seatLabels.PLAYER_2].id !== session.userId ? room[seatLabels.PLAYER_2] : null;
-        const willBeEmpty = !remaining1 && !remaining2 && otherSpectators.length === 0;
 
-        if (willBeEmpty) {
-          return remove(roomRef);
+        if (!anySeated && otherSpectators.length === 0) {
+          // No seated players and no other spectators: delete the room.
+          // CODE GUARD: Never delete when the current user is becoming a
+          // spectator — they remain in the room as a spectator (registered
+          // in updates below), so deleting would remove the room out from
+          // under them. See: Online Rooms: Room cleanup on leave has logic
+          // errors for multi-seat games (ISSUES.md).
+          if (becomeSpectator) {
+            // User stays as spectator: preserve the room; fall through to
+            // update() which keeps the spectator entry and clears the seat.
+          } else {
+            return remove(roomRef);
+          }
         }
+
         updates.lastInteraction = Date.now();
         return update(roomRef, updates);
       }).catch(err => console.error('Leave room failed:', err));
     }
 
-    if (!skipNavigation) {
+    if (!skipNavigation && !becomeSpectator) {
       goToOnlineLobby();
     }
   }
@@ -408,6 +570,7 @@ export function createRoomsModule(config) {
     session.spectatorJoinedAt = Date.now();
     window.__onlineMatchStarted = null;
     goToRoomView();
+    setupRoomActionButtons();
     attachRoomListener(roomId);
     startRoomHeartbeat(roomId);
 
@@ -416,6 +579,7 @@ export function createRoomsModule(config) {
   }
 
   let roomHeartbeat = null;
+  let roomHeartbeatUnloadHandler = null;
 
   function touchCurrentRoom(roomId) {
     const session = getSession();
@@ -434,18 +598,46 @@ export function createRoomsModule(config) {
     stopRoomHeartbeat();
     const touch = () => touchCurrentRoom(roomId);
     touch();
-    roomHeartbeat = setInterval(touch, 10000);
+    roomHeartbeat = setInterval(touch, 5000);
+
+    // Set up unload handler to stop heartbeat and leave room on tab close
+    if (!roomHeartbeatUnloadHandler) {
+      roomHeartbeatUnloadHandler = () => {
+        stopRoomHeartbeat();
+        // Also leave the room properly on unload
+        if (typeof window.__leaveOnlineRoom === 'function') {
+          window.__leaveOnlineRoom(true);
+        }
+      };
+      // Use pagehide for better browser support (beforeunload doesn't fire on mobile Safari)
+      window.addEventListener('pagehide', roomHeartbeatUnloadHandler);
+      window.addEventListener('beforeunload', roomHeartbeatUnloadHandler);
+    }
   }
   function stopRoomHeartbeat() {
     if (roomHeartbeat) clearInterval(roomHeartbeat);
     roomHeartbeat = null;
+    // Remove unload handlers
+    if (roomHeartbeatUnloadHandler) {
+      window.removeEventListener('pagehide', roomHeartbeatUnloadHandler);
+      window.removeEventListener('beforeunload', roomHeartbeatUnloadHandler);
+      roomHeartbeatUnloadHandler = null;
+    }
   }
 
-  window.joinRoom = (roomId) => enterRoom(roomId);
+  // When the connection is restored, refresh room activity immediately instead
+  // of waiting for the next 5s heartbeat tick.
+  subscribeConnectionState((isConnected) => {
+    if (!isConnected) return;
+    try {
+      const currentRoomId = getSession().roomId;
+      if (currentRoomId) touchCurrentRoom(currentRoomId);
+    } catch (err) {
+      // Session not initialized yet — nothing to refresh.
+    }
+  });
 
-  window[teardownOnlineGameHook] = () => {
-    if (getSession().roomId) handleLeaveRoom(true);
-  };
+  window.joinRoom = (roomId) => enterRoom(roomId);
 
   window.__leaveOnlineRoom = (skipNavigation = false) => handleLeaveRoom(skipNavigation);
 

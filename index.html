@@ -7,19 +7,39 @@
   <meta name="description" content="線上棋類大廳：中國象棋與五子棋，支援單機雙人、人機對戰與線上對戰。">
   <title>線上棋類大廳 - BoardGamesOnline</title>
   
-  <link rel="stylesheet" href="style.css">
+  <!-- Google Fonts: Noto Sans SC for Chinese character rendering -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="style.css?v=1.1.98">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%232b3a2a'/%3E%3Ctext x='50' y='60' font-size='56' text-anchor='middle' fill='%23ffffff' font-family='sans-serif'%3E%26%3C/text%3E%3C/svg%3E" type="image/svg+xml">
 
   <!-- Import map for local dev (bare imports -> CDN) -->
   <script type="importmap">
   {
     "imports": {
-      "firebase/app": "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js",
-      "firebase/database": "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js",
-      "firebase/auth": "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js"
+      "firebase/app": "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js",
+      "firebase/database": "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js",
+      "firebase/auth": "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js"
     }
   }
   </script>
+  <!-- Firebase config (optional; build.js injects from env) -->
+  <meta name="firebase-database-url" content="https://board-games-online-65a0c-default-rtdb.asia-southeast1.firebasedatabase.app">
+  <meta name="firebase-api-key" content="">
+  <meta name="firebase-auth-domain" content="">
+  <meta name="firebase-project-id" content="">
+  <meta name="firebase-storage-bucket" content="">
+  <meta name="firebase-messaging-sender-id" content="">
+  <meta name="firebase-app-id" content="">
+
+  <!-- Firebase App Check (optional; build.js can inject these from env) -->
+  <meta name="firebase-app-check-site-key" content="">
+  <meta name="firebase-app-check-provider" content="enterprise">
+  <meta name="firebase-app-check-debug-token" content="">
+  <!-- Google Identity Services OAuth client_id (admin login). Paste the client ID here. -->
+
 </head>
 <body>
   <a href="#main-content" class="skip-link">跳至主要內容</a>
@@ -55,25 +75,30 @@
           <p>黑白對弈，五子連珠，單機雙人對戰 / 線上對戰</p>
           <button class="btn-primary">進入遊戲</button>
         </div>
+
+        <div class="game-card" data-game="doudizhu">
+          <div class="card-icon">鬥地主</div>
+          <h3>鬥地主</h3>
+          <p>經典三人叫牌，地主對抗農民，炸彈火箭翻倍 / 本機與線上</p>
+          <button class="btn-primary">進入遊戲</button>
+        </div>
       </div>
     </main>
 
-    <!-- #region CELL 3: 象棋模式子選單、線上大廳、對局室與人數顯示 -->
+    <!-- #region CELL 3: 象棋模式子選單與線上大廳初始化 -->
     <section id="chess-mode-menu" class="view-section hidden">
-      <h2 class="menu-title">選擇中國象棋對戰模式</h2>
+      <h2 class="menu-title">象棋對戰模式</h2>
       <div class="mode-grid">
         <div class="mode-card" data-mode="local-pvp">
           <h3>本機雙人對弈</h3>
-          <p>同機對戰，輪流執子，棋盤自動旋轉翻轉</p>
+          <p>同機對戰，輪流執子，棋盤自動翻轉</p>
           <button class="btn-primary">開始對戰</button>
         </div>
-
         <div class="mode-card" data-mode="online-pvp">
           <h3>線上聯機對戰</h3>
           <p>建立或加入線上房間，即時對弈與狀態偵測</p>
           <button class="btn-primary">進入大廳</button>
         </div>
-
         <div class="mode-card" data-mode="local-pve">
           <h3>人機對戰</h3>
           <p>挑戰AI對手，難度可調</p>
@@ -82,16 +107,14 @@
       </div>
     </section>
 
-    <!-- 五子棋模式子選單 -->
     <section id="gomoku-mode-menu" class="view-section hidden">
-      <h2 class="menu-title">選擇五子棋對戰模式</h2>
+      <h2 class="menu-title">五子棋對戰模式</h2>
       <div class="mode-grid">
         <div class="mode-card" data-mode="gomoku-local-pvp">
           <h3>本機雙人對弈</h3>
           <p>同機對戰，黑先白後，五子連珠獲勝</p>
           <button class="btn-primary">開始對戰</button>
         </div>
-
         <div class="mode-card" data-mode="gomoku-online-pvp">
           <h3>線上聯機對戰</h3>
           <p>建立或加入線上房間，即時對弈與狀態偵測</p>
@@ -100,93 +123,26 @@
       </div>
     </section>
 
-    <!-- 線上大廳與房間瀏覽視圖 -->
-    <section id="view-online-lobby" class="view-section hidden">
-      <div class="online-lobby-wrapper">
-        <div class="lobby-header">
-          <h2>線上對戰大廳</h2>
-          <div class="user-info-box">
-            <div id="online-count-badge" class="online-badge">線上玩家: 0</div>
-            <span>當前玩家：<strong id="current-username-display">-</strong></span>
-            <button id="btn-change-username" class="btn-secondary">變更名稱</button>
-          </div>
+    <section id="doudizhu-mode-menu" class="view-section hidden">
+      <h2 class="menu-title">鬥地主對戰模式</h2>
+      <div class="mode-grid">
+        <div class="mode-card" data-mode="doudizhu-local-pvp">
+          <h3>本機三人對戰</h3>
+          <p>經典三人鬥地主，叫牌搶地主</p>
+          <button class="btn-primary">開始對戰</button>
         </div>
-
-        <div class="lobby-actions">
-          <button id="btn-create-room" class="btn-primary">建立新對局桌</button>
+        <div class="mode-card" data-mode="doudizhu-local-pve">
+          <h3>人機對戰</h3>
+          <p>挑戰 AI 地主或農民</p>
+          <button class="btn-primary">開始對戰</button>
         </div>
-
-        <div class="room-browser">
-          <h3>對局桌列表</h3>
-          <div id="room-list-container" class="room-list"></div>
+        <div class="mode-card" data-mode="doudizhu-online-pvp">
+          <h3>線上聯機對戰</h3>
+          <p>建立或加入線上房間，即時對戰</p>
+          <button class="btn-primary">進入大廳</button>
         </div>
       </div>
     </section>
-
-    <!-- 房間內部視圖 -->
-    <section id="view-room-room" class="view-section hidden">
-      <div class="online-lobby-wrapper">
-        <div class="lobby-header">
-          <h2 id="room-title-display">對局桌</h2>
-          <button id="btn-leave-room" class="btn-secondary">離開對局桌</button>
-        </div>
-
-        <div class="room-players-info">
-          <div class="player-slot">
-            <h4>紅方</h4>
-            <p id="host-name-display">等待加入</p>
-            <span id="host-status" class="opponent-status offline">離線</span>
-            <button id="btn-join-red" class="btn-primary seat-btn">選擇紅方</button>
-          </div>
-
-          <div class="room-vs">VS</div>
-
-          <div class="player-slot">
-            <h4>黑方</h4>
-            <p id="guest-name-display">等待加入</p>
-            <span id="guest-status" class="opponent-status offline">離線</span>
-            <button id="btn-join-black" class="btn-primary seat-btn">選擇黑方</button>
-          </div>
-        </div>
-
-        <div class="room-status-row">
-          <p id="room-status-tip">請選擇您的陣營以開始對局...</p>
-          <p id="spectator-notice" class="spectator-notice hidden"></p>
-        </div>
-
-        <div class="spectator-panel">
-          <div class="spectator-panel-title">
-            旁觀者 <span id="spectator-count" class="spectator-count">0</span>
-          </div>
-          <div id="spectator-list" class="spectator-list">目前沒有旁觀者</div>
-        </div>
-
-        <div class="chat-mount" id="room-chat-mount"></div>
-      </div>
-    </section>
-
-    <!-- 重新整理工作階段恢復提示彈窗 -->
-    <div id="session-modal" class="modal hidden">
-      <div class="modal-content">
-        <h3>發現先前的連線紀錄</h3>
-        <p id="session-tip-text">是否要恢復上次的身分繼續遊玩？</p>
-        <div style="display: flex; gap: 10px;">
-          <button id="btn-session-yes" class="btn-primary" style="flex: 1;">恢復身分</button>
-          <button id="btn-session-no" class="btn-secondary" style="flex: 1;">輸入新名稱</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 名稱輸入彈窗 -->
-    <div id="username-modal" class="modal hidden">
-      <div class="modal-content">
-        <h3>設定您的線上名稱</h3>
-        <p>請輸入您的暱稱</p>
-        <input type="text" id="username-input" placeholder="輸入暱稱..." maxlength="12">
-        <div id="username-error" class="error-msg hidden">此名稱已被其他人使用，請更換名稱</div>
-        <button id="btn-submit-username" class="btn-primary">確認進入</button>
-      </div>
-    </div>
 
     <!-- #region CELL 4: 象棋遊戲對戰視圖與互動控制按鈕 -->
     <section id="view-chinese-chess" class="view-section hidden">
@@ -194,6 +150,7 @@
         <div class="game-header">
           <div class="status-bar">
             <span id="turn-indicator" class="turn red">紅方走棋</span>
+            <span id="turn-indicator-sub" class="turn-sub"></span>
           </div>
           <div id="player-name-bar" class="player-name-bar hidden">
             <span id="name-red" class="pname red-side">紅方</span>
@@ -211,7 +168,7 @@
           </div>
 
           <div id="move-record-panel" class="move-record-panel">
-            <div class="move-record-title">棋譜記錄 <button id="btn-copy-moves" class="btn-copy-moves hidden">複製棋譜</button></div>
+            <div class="move-record-title"><span>棋譜記錄</span> <button id="btn-copy-moves" class="btn-copy-moves hidden">複製棋譜</button> <button id="btn-copy-moves-download" class="btn-copy-moves hidden" aria-label="下載棋譜文字檔">下載</button></div>
             <div id="move-record-list" class="move-record-list"></div>
           </div>
 
@@ -261,7 +218,7 @@
           </div>
 
           <div id="gomoku-move-record-panel" class="move-record-panel">
-            <div class="move-record-title">棋譜記錄 <button id="btn-copy-gomoku-moves" class="btn-copy-moves hidden">複製棋譜</button></div>
+            <div class="move-record-title"><span>棋譜記錄</span> <button id="btn-copy-gomoku-moves" class="btn-copy-moves hidden">複製棋譜</button> <button id="btn-copy-gomoku-moves-download" class="btn-copy-moves hidden" aria-label="下載棋譜文字檔">下載</button></div>
             <div id="gomoku-move-record-list" class="move-record-list"></div>
           </div>
 
@@ -285,6 +242,158 @@
       </div>
     </section>
 
+    <!-- 鬥地主遊戲對戰視圖與互動控制按鈕 -->
+    <section id="view-doudizhu" class="view-section hidden">
+      <div class="game-wrapper">
+        <div class="game-header">
+          <div class="status-bar">
+            <span id="doudizhu-turn-indicator" class="turn">等待叫分</span>
+            <span id="doudizhu-hint-play"></span>
+          </div>
+          <div id="doudizhu-player-name-bar" class="player-name-bar hidden">
+            <span id="doudizhu-name-landlord" class="pname landlord-side">地主</span>
+            <span class="pname vs">VS</span>
+            <span id="doudizhu-name-farmer1" class="pname farmer-side">農民 1</span>
+            <span class="pname vs">VS</span>
+            <span id="doudizhu-name-farmer2" class="pname farmer-side">農民 2</span>
+          </div>
+          <div id="doudizhu-spectator-banner" class="spectator-banner hidden">
+            旁觀模式：您正在觀戰，無法出牌
+          </div>
+        </div>
+
+        <div class="board-and-record">
+          <div class="board-container">
+            <canvas id="doudizhu-board"></canvas>
+          </div>
+
+          <div id="doudizhu-move-record-panel" class="move-record-panel hidden">
+            <div class="move-record-title"><span>牌譜記錄</span> <button id="btn-copy-doudizhu-moves" class="btn-copy-moves hidden">複製牌譜</button> <button id="btn-copy-doudizhu-moves-download" class="btn-copy-moves hidden" aria-label="下載牌譜文字檔">下載</button></div>
+            <div id="doudizhu-move-record-list" class="move-record-list"></div>
+          </div>
+
+          <div id="online-side-column-doudizhu" class="online-side-column hidden">
+            <div class="live-spectator-panel">
+              <div class="side-panel-title">
+                旁觀者 <span id="live-spectator-count-doudizhu" class="spectator-count">0</span>
+              </div>
+              <div id="live-spectator-list-doudizhu" class="spectator-list">目前沒有旁觀者</div>
+            </div>
+            <div class="chat-mount" id="live-chat-mount-doudizhu"></div>
+          </div>
+        </div>
+
+        <footer class="controls">
+          <button id="btn-doudizhu-restart" class="btn">重開</button>
+          <button id="btn-doudizhu-bid1" class="btn" style="display:none;">叫 1 分</button>
+          <button id="btn-doudizhu-bid2" class="btn" style="display:none;">叫 2 分</button>
+          <button id="btn-doudizhu-bid3" class="btn" style="display:none;">叫 3 分</button>
+          <button id="btn-doudizhu-pass-bid" class="btn" style="display:none;">不叫</button>
+          <button id="btn-doudizhu-play" class="btn" style="display:none;">出牌</button>
+          <button id="btn-doudizhu-pass" class="btn" style="display:none;">不出</button>
+          <button id="btn-doudizhu-surrender" class="btn btn-danger" style="display:none;">認輸</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- 線上大廳 -->
+    <section id="view-online-lobby" class="view-section hidden">
+      <div class="online-lobby-wrapper">
+        <div class="lobby-header">
+          <h2>線上對戰大廳</h2>
+          <div class="user-info-box">
+            <div id="online-count-badge" class="online-badge">線上玩家: 0</div>
+            <span>目前玩家 <strong id="current-username-display">-</strong></span>
+            <button id="btn-change-username" class="btn-secondary">變更暱稱</button>
+          </div>
+        </div>
+
+        <div class="lobby-actions">
+          <button id="btn-create-room" class="btn-primary">建立新房間</button>
+        </div>
+
+        <div class="room-browser">
+          <h3>房間列表</h3>
+          <div id="room-list-container" class="room-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 線上房間 -->
+    <section id="view-room-room" class="view-section hidden">
+      <div class="online-lobby-wrapper">
+        <div class="lobby-header">
+          <h2 id="room-title-display">房間</h2>
+          <button id="btn-leave-room-seat" class="btn-secondary" style="display:none">離開座位，繼續觀戰</button>
+          <button id="btn-leave-room" class="btn-secondary">離開房間</button>
+        </div>
+
+        <div class="room-players-info">
+          <div class="player-slot">
+            <h4>紅方</h4>
+            <p id="host-name-display">等待加入</p>
+            <span id="host-status" class="opponent-status offline">離線</span>
+            <button id="btn-join-red" class="btn-primary seat-btn">加入紅方</button>
+          </div>
+
+          <div class="room-vs">VS</div>
+
+          <div class="player-slot">
+            <h4>黑方</h4>
+            <p id="guest-name-display">等待加入</p>
+            <span id="guest-status" class="opponent-status offline">離線</span>
+            <button id="btn-join-black" class="btn-primary seat-btn">加入黑方</button>
+          </div>
+        </div>
+
+        <div class="room-status-row">
+          <p id="room-status-tip">請選擇您的陣營以開始遊戲...</p>
+          <p id="spectator-notice" class="spectator-notice hidden"></p>
+        </div>
+
+        <div class="spectator-panel">
+          <div class="spectator-panel-title">
+            旁觀者 <span id="spectator-count" class="spectator-count">0</span>
+          </div>
+          <div id="spectator-list" class="spectator-list">目前沒有旁觀者</div>
+        </div>
+
+        <div class="chat-mount" id="room-chat-mount"></div>
+      </div>
+    </section>
+
+    <!-- 會話恢復提示彈窗 -->
+    <div id="session-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>發現先前的連線紀錄</h3>
+        <p id="session-tip-text">是否要恢復上次的身分繼續遊玩？</p>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-session-yes" class="btn-primary" style="flex: 1;">恢復身分</button>
+          <button id="btn-session-no" class="btn-secondary" style="flex: 1;">輸入新名稱</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 無效出牌提示彈窗 -->
+    <div id="invalid-play-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3 id="invalid-play-title">出牌無效</h3>
+        <p id="invalid-play-message">請選擇有效的牌型</p>
+        <button id="btn-invalid-play-ok" class="btn-primary">確定</button>
+      </div>
+    </div>
+
+    <!-- 名稱輸入彈窗 -->
+    <div id="username-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>設定您的線上名稱</h3>
+        <p>請輸入您的暱稱</p>
+        <input type="text" id="username-input" placeholder="輸入暱稱..." maxlength="12">
+        <div id="username-error" class="error-msg hidden">此名稱已被其他人使用，請更換名稱</div>
+        <button id="btn-submit-username" class="btn-primary">確認進入</button>
+      </div>
+    </div>
+
     <!-- 對手請求提示彈窗（悔棋 / 重開 / 和棋） -->
     <div id="request-modal" class="modal hidden">
       <div class="modal-content">
@@ -296,35 +405,122 @@
         </div>
       </div>
     </div>
+    <!-- 重複走子限制彈窗 (repetition prevention) -->
+    <div id="repetition-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="repetition-title">
+      <div class="modal-content">
+        <h3 id="repetition-title">重複走子限制</h3>
+        <p id="repetition-message"></p>
+        <div class="request-actions">
+          <button id="btn-repetition-draw" class="btn-primary" style="flex: 1;">和棋</button>
+          <button id="btn-repetition-resign" class="btn-secondary" style="flex: 1;">認輸</button>
+          <button id="btn-repetition-ok" class="btn-secondary" style="flex: 1;">知道了</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 人機對戰難度選擇彈窗 -->
     <div id="ai-difficulty-modal" class="modal hidden">
       <div class="modal-content">
         <h3>人機對戰</h3>
-        <p>請選擇 AI 難度（你執紅先手）</p>
+        <p id="ai-difficulty-desc">請選擇 AI 難度（你執紅先手）</p>
         <div class="difficulty-grid">
           <button class="difficulty-btn" data-difficulty="easy">
             <strong>簡單</strong>
-            <span>隨機應戰，適合初學者</span>
+            <span>穩健應戰，適合初學者</span>
           </button>
           <button class="difficulty-btn" data-difficulty="medium">
-            <strong>普通</strong>
+            <strong>中級</strong>
             <span>會計算數步，攻守兼備</span>
           </button>
           <button class="difficulty-btn" data-difficulty="hard">
-            <strong>困難</strong>
-            <span>搜尋更深，思考較久</span>
+            <strong>高級</strong>
+            <span>搜尋更深，攻守凌厲</span>
           </button>
         </div>
         <button id="btn-ai-cancel" class="btn-secondary">取消</button>
       </div>
     </div>
-  </div>
 
-  <!-- Version tag (bottom-left) -->
-  <div style="position:fixed;bottom:10px;left:10px;font-size:11px;color:rgba(255,255,255,0.45);pointer-events:none;z-index:200;">BoardGamesOnline v1.0.0</div>
+    <!-- 版本標籤 (底部左側固定) -->
+    <div class="app-version" style="position:fixed;bottom:10px;left:10px;font-size:11px;color:rgba(255,255,255,0.45);pointer-events:none;z-index:200;">BoardGamesOnline v1.2.0</div>
 
-  <!-- Modular entry point (includes Firebase via npm bundle) -->
-  <script type="module" src="main.js"></script>
+    <!-- 管理後台入口（僅限管理員，右下角隱蔽位置） -->
+    <button id="btn-admin-entry" class="btn-admin-entry" title="管理後台">⚙</button>
+
+    <!-- 管理後台登入彈窗 -->
+    <div id="admin-login-modal" class="modal hidden">
+      <div class="modal-content" style="max-inline-size: min(92vw, 24rem);">
+        <h3>管理後台登入</h3>
+        <p>系統將以您的 Google 帳號驗證管理員身分。</p>
+        <div id="admin-login-error" class="error-msg hidden">無法驗證管理員身分。</div>
+        <button id="btn-admin-login" class="btn-primary">使用 Google 帳號登入</button>
+        <button id="btn-admin-cancel" class="btn-secondary">取消</button>
+      </div>
+    </div>
+
+    <!-- 管理後台面板 -->
+    <section id="view-admin-panel" class="view-section hidden">
+      <div class="admin-panel">
+        <div class="admin-header">
+          <h2>管理後台</h2>
+          <button id="btn-admin-back" class="btn-secondary">返回主選單</button>
+          <button id="btn-admin-logout" class="btn-secondary">登出</button>
+          <a href="https://script.google.com/macros/s/AKfycbwi_2KrCwk3Rg4pGBKoF2FeYroO3Dxfz-pYtzv8EBbzd0q6FNJVqXrtmPUm19Po69nuUg/exec" target="_blank" rel="noopener noreferrer">
+            <button id="btn-admin-feedback" class="btn-secondary">查看回饋</button>
+          </a>
+          <a href="https://docs.google.com/spreadsheets/d/1E95JB1RVhvle0c5UvvHTwAHoMVf9fuOspYZmHjV74sI/edit" target="_blank" rel="noopener noreferrer">
+            <button id="btn-admin-sheet" class="btn-secondary">Google 試算表</button>
+          </a>
+        </div>
+
+        <div class="admin-tabs">
+          <button class="admin-tab active" data-tab="admins">管理員</button>
+          <button class="admin-tab" data-tab="rooms">房間</button>
+          <button class="admin-tab" data-tab="users">線上使用者</button>
+        </div>
+
+        <!-- 管理員分頁 -->
+        <div class="admin-tab-panel active" id="admin-panel-admins">
+          <div class="admin-panel-section">
+            <h3>管理員名單</h3>
+            <div id="admin-admins-list" class="admin-list">載入中…</div>
+          </div>
+          <div class="admin-panel-section" id="admin-add-section">
+            <h3>新增管理員</h3>
+            <input type="email" id="admin-new-email" placeholder="Google 信箱" maxlength="100">
+            <button id="btn-admin-add" class="btn-primary">新增管理員</button>
+            <div id="admin-add-msg" class="admin-msg hidden"></div>
+          </div>
+        </div>
+
+        <!-- 房間分頁 -->
+        <div class="admin-tab-panel" id="admin-panel-rooms">
+          <div class="admin-panel-section">
+            <h3>所有對局房間</h3>
+            <div id="admin-rooms-list" class="admin-list">載入中…</div>
+          </div>
+        </div>
+
+        <!-- 線上使用者分頁 -->
+        <div class="admin-tab-panel" id="admin-panel-users">
+          <div class="admin-panel-section">
+            <h3>線上使用者</h3>
+            <div id="admin-users-list" class="admin-list">載入中…</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modular entry point (Firebase via importmap, shim imported in main.js) -->
+    <script>
+      // Set Firebase database URL global from meta tag so shared/firebase-init.js
+      // can read it at module import time, allowing deployment to different
+      // Firebase projects without modifying source code.
+      const _meta = document.querySelector('meta[name="firebase-database-url"]');
+      if (_meta && _meta.content) {
+        window.__FIREBASE_DATABASE_URL__ = _meta.content;
+      }
+    </script>
+    <script type="module" src="main.js"></script>
 </body>
 </html>

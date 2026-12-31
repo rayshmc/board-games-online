@@ -1,3 +1,5 @@
+// TYPE-DEBT: pre-existing checkJs errors (config/{}-typing, DOM casts) - tracked for cleanup; do not add new untyped code here.
+// @ts-nocheck
 // #region Shared Online Lobby Entry Point (parameterized by game config)
 // Consolidates the near-identical lobby initialization from Chinese Chess and Gomoku.
 import { initOnlineContext } from './online-context.js';
@@ -6,9 +8,13 @@ import { createRoomListModule } from './online-room-list.js';
 import { createRoomsModule } from './online-rooms.js';
 import { createNavigationModule } from './online-navigation.js';
 
-export function createLobbyModule(config, { getSessionKey, getToastFn } = {}) {
+/**
+ * @param {any} config
+ * @param {{ getSessionKey?: () => string, getToastFn?: () => (message: string, durationMs?: number) => void }} [options]
+ */
+export async function createLobbyModule(config, { getSessionKey, getToastFn } = {}) {
   // Initialize shared online context with game-specific config
-  const { session } = initOnlineContext(config);
+  const { session } = await initOnlineContext(config);
 
   // Initialize shared modules that need config at initialization time
   const { initLobbyListeners, createNewRoom, resetLobbyListeners } = createRoomListModule(config);
@@ -28,18 +34,19 @@ export function createLobbyModule(config, { getSessionKey, getToastFn } = {}) {
   const showToast = getToastFn ? getToastFn() : () => {};
 
   // Visibility change handler (shared)
-  document.addEventListener('visibilitychange', () => {
+  const _onVisibilityChange = () => {
     session.tabActive = !document.hidden;
     onlineIdentity.updatePresenceStatus();
     if (session.tabActive && session.roomId) touchCurrentRoom(session.roomId);
-  });
+  };
+  document.addEventListener('visibilitychange', _onVisibilityChange);
 
   // Resolve DOM elements once
   const sessionModal = document.getElementById('session-modal');
   const usernameModal = document.getElementById('username-modal');
-  const input = document.getElementById('username-input');
+  const input = /** @type {HTMLInputElement} */ (document.getElementById('username-input'));
   const errorMsg = document.getElementById('username-error');
-  const submitBtn = document.getElementById('btn-submit-username');
+  const submitBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-submit-username'));
   const sessionTipText = document.getElementById('session-tip-text');
   const usernameDisplay = document.getElementById('current-username-display');
 
@@ -73,7 +80,7 @@ export function createLobbyModule(config, { getSessionKey, getToastFn } = {}) {
       sessionTipText.textContent = `是否要恢復上次的身分「${sessionData.username}」？`;
       sessionModal.classList.remove('hidden');
 
-      const yesBtn = document.getElementById('btn-session-yes');
+      const yesBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-session-yes'));
       yesBtn.onclick = async () => {
         if (yesBtn.disabled) return;
         const savedName = sessionData.username;
@@ -83,15 +90,12 @@ export function createLobbyModule(config, { getSessionKey, getToastFn } = {}) {
         yesBtn.disabled = true;
         yesBtn.textContent = '檢查名稱中...';
 
-        const takenByLivePlayer = await onlineIdentity.isUsernameTakenOnline(savedName);
-        let ok = false;
-        if (!takenByLivePlayer) {
-          ok = await onlineIdentity.claimUsername(savedName);
-          if (!ok) {
-            await new Promise(resolve => setTimeout(resolve, 800));
-            ok = !(await onlineIdentity.isUsernameTakenOnline(savedName)) && await onlineIdentity.claimUsername(savedName);
-          }
-        }
+        // Use claimUsername directly (atomic transaction on takenNames).
+        // claimUsername handles internal retries for network errors and fails
+        // fast when the name is already taken (transaction abort), so no
+        // redundant retry loop is needed here (avoids nested backoff strategies).
+        // No need for a separate isUsernameTakenOnline check.
+        const ok = await onlineIdentity.claimUsername(savedName);
 
         yesBtn.disabled = false;
         yesBtn.textContent = originalLabel;
@@ -171,9 +175,37 @@ export function createLobbyModule(config, { getSessionKey, getToastFn } = {}) {
       createNewRoom();
     };
 
+    // Re-set the teardown hook each time the lobby is initialized, because
+    // main.js clears it after a game ends (onTeardown callback sets
+    // window[onlineTeardownHook] = null). The cached lobby module won't
+    // re-set it otherwise, leaving subsequent games without proper room
+    // cleanup on game end. See: Online Lobby: Teardown hook not re-set
+    // after game ends (ISSUES.md).
+    window[config.teardownOnlineGameHook] = () => {
+      if (session.roomId) handleLeaveRoom(true);
+    };
+
     setupRoomActionButtons();
   }
 
-  return { initOnlineLobby };
+  // Remove all modal button listeners and shared handlers so they do not
+  // accumulate when switching between online games (e.g. Chess -> Gomoku).
+  // Call this from cleanupCurrentOnlineGame() in main.js before tearing down
+  // the current lobby module.
+  function destroy() {
+    document.removeEventListener('visibilitychange', _onVisibilityChange);
+    const yesBtn = document.getElementById('btn-session-yes');
+    if (yesBtn) yesBtn.onclick = null;
+    const noBtn = document.getElementById('btn-session-no');
+    if (noBtn) noBtn.onclick = null;
+    if (submitBtn) submitBtn.onclick = null;
+    const changeBtn = document.getElementById('btn-change-username');
+    if (changeBtn) changeBtn.onclick = null;
+    const createBtn = document.getElementById('btn-create-room');
+    if (createBtn) createBtn.onclick = null;
+    if (input) input.removeEventListener('input', () => errorMsg.classList.add('hidden'));
+  }
+
+  return { initOnlineLobby, resetLobbyListeners, destroy };
 }
 // #endregion

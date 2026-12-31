@@ -2,12 +2,15 @@
 // This config is passed to online-shared modules to parameterize them for Chinese Chess.
 import { getInitialBoard, RED, BLACK } from './rules.js';
 import { isValidMoveStrict, isInCheck, getAllLegalMoves } from './rules.js';
+import { hashBoard, isThreefoldRepetitionHistory, ensureCurrentPosition } from './repetition.js';
+import { getRuleFlag } from '../shared/rule-flags.js';
 
 export const ONLINE_CONFIG = {
   gamePrefix: 'chess',
+  sessionKey: 'chess_session',
   paths: {
-    onlineUsers: 'chess_online_users',
-    takenNames: 'chess_taken_names',
+    onlineUsers: 'online_users',
+    takenNames: 'taken_names',
     rooms: 'rooms'
   },
   roomDisplayPrefix: '對局桌',
@@ -47,17 +50,26 @@ export const ONLINE_CONFIG = {
   validateMoveFn: (board, fromR, fromC, toR, toC, turn) =>
     isValidMoveStrict(board, fromR, fromC, toR, toC, turn),
   checkGameStateFn: (controller) => {
+    // Detect new game (restart) and clear position history to avoid
+    // incorrect threefold repetition detection from previous game's positions.
+    // A new game has moveCount === 0 and no state history snapshots.
+    if (controller.moveCount === 0 && controller._stateHistory.length === 0) {
+      controller.positionHistory = [];
+    }
+
     const checking = isInCheck(controller.board, controller.turn);
     const legalMoves = getAllLegalMoves(controller.board, controller.turn);
 
-    const currentHash = controller.hashBoard ? controller.hashBoard(controller.board, controller.turn) : JSON.stringify(controller.board) + controller.turn;
-    let repetitionCount = 0;
-    if (controller.positionHistory) {
-      for (const h of controller.positionHistory) {
-        if (h === currentHash) repetitionCount++;
-      }
-    }
-    if (repetitionCount >= 3) {
+    controller.positionHistory = ensureCurrentPosition(
+      controller.positionHistory,
+      controller.board,
+      controller.turn
+    );
+    const currentHash = hashBoard(controller.board, controller.turn);
+    if (getRuleFlag('chess', 'threefoldRepetition') &&
+        isThreefoldRepetitionHistory(controller.positionHistory, currentHash) &&
+        !(typeof controller._shouldSkipThreefoldDraw === 'function' &&
+          controller._shouldSkipThreefoldDraw(currentHash))) {
       controller.isGameOver = true;
       controller.onTerminal({ winnerColor: null, winner: '和局', reason: 'repetition', checking: false });
       return;

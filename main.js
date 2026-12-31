@@ -1,53 +1,269 @@
-// #region CELL 1: 路由管理與畫面切換控制
-// Initialize Firebase first (bundled via npm, not CDN)
-import './shared/firebase-init.js';
+﻿// #region CELL 1: 路由管理與畫面切換控制
+// Firebase initializes lazily when the first online module is imported.
+import './shared/firebase-shim.js';
+import { GameRegistry } from './shared/game-registry.js';
+import { withGameErrorBoundary, installGlobalErrorHandlers } from './shared/error-boundary.js';
+import {
+  ensureOwnerSeeded,
+  listAdmins,
+  isAdmin,
+  addAdmin,
+  removeAdmin,
+  listAllRooms,
+  deleteRoom,
+  listOnlineUsers,
+  kickUser,
+  ADMIN_OWNER_EMAIL
+} from './online-shared/online-admin.js';
+import { initOnlineContext, getDb } from './online-shared/online-context.js';
+import { ref, onChildAdded, remove as fbRemove } from 'firebase/database';
+// CODE GUARD: GameRegistry and error boundary must exist as source files, not
+// just bundled artifacts. See ISSUES.md "Missing Source Files: GameRegistry and
+// ErrorBoundary imported but not in source tree". If these imports ever fail,
+// the module will not load — this guard documents the requirement and catches
+// any future regression where these are replaced with non-callable values.
+if (typeof GameRegistry !== 'function') {
+  throw new Error('GameRegistry import failed: shared/game-registry.js is missing or invalid');
+}
+if (typeof withGameErrorBoundary !== 'function') {
+  throw new Error('withGameErrorBoundary import failed: shared/error-boundary.js is missing or invalid');
+}
+if (typeof installGlobalErrorHandlers !== 'function') {
+  throw new Error('installGlobalErrorHandlers import failed: shared/error-boundary.js is missing or invalid');
+}
 
-let activeChessGame = null;
-// Separate handle for the local (hotseat) controller so it can be torn down
-// even after `activeChessGame` has been taken over by an online controller.
-let localChessGame = null;
-// Gomoku controller handles (hoisted so every navigation path can tear them down).
-let localGomokuGame = null;
-let activeGomokuGame = null;
+/**
+ * Centralized error logging utility.
+ * Replaces silent catch blocks with proper error reporting.
+ * @param {Error|any} error - The caught error
+ * @param {string} context - Human-readable context for debugging
+ */
+function logError(error, context) {
+  const message = error instanceof Error ? error.message : String(error);
+  const stack = error instanceof Error ? error.stack : undefined;
+  console.error(`[${new Date().toISOString()}] ${context}:`, message, stack ? `
+Stack: ${stack}` : '');
+  // Could be extended to send to error tracking service (Sentry, etc.)
+}
+
+// Admin login Firebase DB bridge: popup writes ID token here, main app listens and verifies.
+// Works around Cross-Origin-Opener-Policy blocking postMessage between web.app and script.google.com.
+let adminLoginUnsubscribe = null;
+
+function startAdminLoginListener() {
+  const db = getDb();
+  const adminLoginRef = ref(db, 'admin_login');
+  adminLoginUnsubscribe = onChildAdded(adminLoginRef, async (snapshot) => {
+    const entry = snapshot.val();
+    if (!entry || !entry.email) {
+      fbRemove(snapshot.ref);
+      return;
+    }
+    const key = snapshot.key;
+    console.log('[main.js] admin_login entry received, checking admin whitelist for:', entry.email);
+    try {
+      await admitAdminByEmail(entry.email);
+      console.log('[main.js] admitAdminByEmail completed for:', entry.email);
+    } catch (err) {
+      console.error('[main.js] admitAdminByEmail threw:', err);
+      if (adminLoginError) {
+        adminLoginError.textContent = '登入處理失敗，請稍後再試。';
+        adminLoginError.classList.remove('hidden');
+      }
+    } finally {
+      // Remove entry to prevent reprocessing
+      try { fbRemove(ref(db, 'admin_login/' + key)); } catch (_) {}
+    }
+  });
+}
+
+function stopAdminLoginListener() {
+  if (adminLoginUnsubscribe) {
+    adminLoginUnsubscribe();
+    adminLoginUnsubscribe = null;
+  }
+}
+
+/**
+ * Safe async execution with error logging.
+ * @param {Function} fn - Async function to execute
+ * @param {string} context - Context for error logging
+ * @returns {Promise<any>} Result or undefined on error
+ */
+async function safeAsync(fn, context) {
+  try {
+    return await fn();
+  } catch (e) {
+    logError(e, context);
+  }
+}
+
+// Centralized error boundary for all game modules and uncaught runtime errors.
+installGlobalErrorHandlers({
+  onError: (error, context) => logError(error, context)
+});
+
+const gameRegistry = new GameRegistry({
+  onError: (error, context) => logError(error, context)
+});
+
+/**
+ * Register a controller and clear its online teardown hook when disposed.
+ * @param {string} gameType
+ * @param {any} controller
+ * @param {string|null} [onlineTeardownHook]
+ */
+function registerGameController(gameType, controller, onlineTeardownHook = null) {
+  return gameRegistry.register(controller, {
+    gameType,
+    mode: controller?.roomId ? 'online' : 'local',
+    onTeardown: onlineTeardownHook
+      ? () => { /** @type {any} */ (window)[onlineTeardownHook] = null; }
+      : undefined
+  });
+}
+
 // Which game's online lobby/room the shared online views belong to. The online
-// lobby and room views are shared between Chinese Chess and Gomoku, so the
+// lobby and room views are shared between Chinese Chess, Gomoku, and Dou Dizhu, so the
 // back button needs this to return to the correct game's mode menu.
 let currentOnlineGame = null;
+// Currently logged-in admin email (set after successful admin login).
+let currentAdminEmail = null;
+// Game ids don't always match their folder name (chess lives in chinese-chess/).
+const ONLINE_CONFIG_MODULE_PATHS = {
+  chess: './chinese-chess/online-config.js',
+  gomoku: './gomoku/online-config.js',
+  doudizhu: './doudizhu/online-config.js'
+};
+// Store the lobby module's reset function for cleanup
+let currentLobbyModule = null;
 
 const menuSection = document.getElementById('main-content');
 const modeMenuSection = document.getElementById('chess-mode-menu');
 const gomokuModeMenuSection = document.getElementById('gomoku-mode-menu');
+const doudizhuModeMenuSection = document.getElementById('doudizhu-mode-menu');
 const onlineLobbySection = document.getElementById('view-online-lobby');
 const chessSection = document.getElementById('view-chinese-chess');
 const roomSection = document.getElementById('view-room-room');
 const gomokuSection = document.getElementById('view-gomoku');
+const doudizhuSection = document.getElementById('view-doudizhu');
 const btnBackMenu = document.getElementById('btn-back-menu');
 
+// 管理後台元素
+const adminPanelEl = document.getElementById('view-admin-panel');
+const adminLoginModal = document.getElementById('admin-login-modal');
+const btnAdminEntry = document.getElementById('btn-admin-entry');
+const btnAdminBack = document.getElementById('btn-admin-back');
+const btnAdminLogout = document.getElementById('btn-admin-logout');
+const adminLoginError = document.getElementById('admin-login-error');
+const btnAdminLogin = document.getElementById('btn-admin-login');
+const btnAdminCancel = document.getElementById('btn-admin-cancel');
+
 function hideAllViews() {
-  [menuSection, modeMenuSection, gomokuModeMenuSection, onlineLobbySection, chessSection, roomSection, gomokuSection].forEach(sec => {
+  [menuSection, modeMenuSection, gomokuModeMenuSection, doudizhuModeMenuSection, onlineLobbySection, chessSection, roomSection, gomokuSection, doudizhuSection, document.getElementById('view-admin-panel')].forEach(sec => {
     if (sec) sec.classList.add('hidden');
   });
 }
+
+/**
+ * Clear ALL game-specific UI elements across every game.
+ * This prevents cross-game UI contamination: UI elements from Chess, Gomoku,
+ * Dou Dizhu, and online modes are all hidden here, so switching games never
+ * leaves stale UI visible from another game.
+ */
+function clearAllGameUI() {
+  // Chess UI elements
+  const chessTurnIndicator = document.getElementById('turn-indicator');
+  const chessFlipToggle = document.getElementById('btn-flip-toggle');
+  const chessNameBar = document.getElementById('player-name-bar');
+  const chessSpecBanner = document.getElementById('spectator-banner');
+  const chessSideColumn = document.getElementById('online-side-column');
+  if (chessTurnIndicator) chessTurnIndicator.classList.add('hidden');
+  if (chessFlipToggle) chessFlipToggle.classList.add('hidden');
+  if (chessNameBar) chessNameBar.classList.add('hidden');
+  if (chessSpecBanner) chessSpecBanner.classList.add('hidden');
+  if (chessSideColumn) chessSideColumn.classList.add('hidden');
+
+  // Defensive cleanup for the shared repetition dialog (controller teardown
+  // also hides it; this covers any path without an attached controller).
+  const repetitionModal = document.getElementById('repetition-modal');
+  if (repetitionModal) repetitionModal.classList.add('hidden');
+  ['btn-repetition-draw', 'btn-repetition-resign', 'btn-repetition-ok'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = null;
+  });
+
+  // Dou Dizhu UI elements
+  const ddNameBar = document.getElementById('doudizhu-player-name-bar');
+  const ddSpecBanner = document.getElementById('doudizhu-spectator-banner');
+  const ddSideColumn = document.getElementById('online-side-column-doudizhu');
+  if (ddNameBar) ddNameBar.classList.add('hidden');
+  if (ddSpecBanner) ddSpecBanner.classList.add('hidden');
+  if (ddSideColumn) ddSideColumn.classList.add('hidden');
+
+  // Gomoku UI elements
+  const gomokuNameBar = document.getElementById('player-name-bar-gomoku');
+  const gomokuSpecBanner = document.getElementById('spectator-banner-gomoku');
+  const gomokuSideColumn = document.getElementById('online-side-column-gomoku');
+  if (gomokuNameBar) gomokuNameBar.classList.add('hidden');
+  if (gomokuSpecBanner) gomokuSpecBanner.classList.add('hidden');
+  if (gomokuSideColumn) gomokuSideColumn.classList.add('hidden');
+
+  // Generic online UI elements (any game)
+  const genericNameBar = document.getElementById('player-name-bar');
+  const genericSpecBanner = document.getElementById('spectator-banner');
+  const genericSideColumn = document.getElementById('online-side-column');
+  if (genericNameBar) genericNameBar.classList.add('hidden');
+  if (genericSpecBanner) genericSpecBanner.classList.add('hidden');
+  if (genericSideColumn) genericSideColumn.classList.add('hidden');
+
+  // Clear any leftover button handlers / disabled state so local play
+  // isn't blocked or double-triggered after an online session.
+  ['btn-restart', 'btn-undo', 'btn-surrender', 'btn-draw', 'btn-flip-toggle',
+   'btn-doudizhu-restart', 'btn-doudizhu-undo', 'btn-doudizhu-surrender',
+   'btn-doudizhu-bid1', 'btn-doudizhu-bid2', 'btn-doudizhu-bid3',
+   'btn-doudizhu-pass-bid', 'btn-doudizhu-play', 'btn-doudizhu-pass',
+   'btn-gomoku-restart', 'btn-gomoku-undo', 'btn-surrender-gomoku', 'btn-draw-gomoku'].forEach(id => {
+    const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
+    if (el) { el.onclick = null; el.disabled = false; }
+  });
+
+  // 認輸 / 和棋 are online-only
+  ['btn-surrender', 'btn-draw', 'btn-doudizhu-surrender', 'btn-surrender-gomoku', 'btn-draw-gomoku'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+}
+
 
 function showMainLobby() {
   hideAllViews();
   menuSection.classList.remove('hidden');
   btnBackMenu.classList.add('hidden');
-  document.body.classList.remove('online-chess');
+  document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
+  if (btnAdminEntry) btnAdminEntry.classList.remove('hidden');
+  stopAdminLoginListener();
 }
 
 function showChessModeMenu() {
   hideAllViews();
   modeMenuSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
-  document.body.classList.remove('online-chess');
+  document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
 }
 
 function showGomokuModeMenu() {
   hideAllViews();
   document.getElementById('gomoku-mode-menu').classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
-  document.body.classList.remove('online-chess');
+  document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
+}
+
+function showDouDizhuModeMenu() {
+  hideAllViews();
+  document.getElementById('doudizhu-mode-menu').classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+  document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
 }
 
 function showOnlineLobby() {
@@ -55,11 +271,13 @@ function showOnlineLobby() {
   onlineLobbySection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
   // Add body class for online mode visual framing
-  document.body.classList.remove('online-chess', 'online-gomoku');
+  document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
   if (currentOnlineGame === 'chess') {
     document.body.classList.add('online-chess');
   } else if (currentOnlineGame === 'gomoku') {
     document.body.classList.add('online-gomoku');
+  } else if (currentOnlineGame === 'doudizhu') {
+    document.body.classList.add('online-doudizhu');
   }
 }
 
@@ -70,13 +288,262 @@ function showRoomView() {
 }
 // #endregion
 
+// #region CELL 2.5: 管理後台（僅限管理員存取）
+
+// 顯示管理後台登入視窗（重設登入狀態）。
+async function showAdminPanel() {
+  // 確保系統擁有者已寫入 /admins 節點（首次建立後台時自動種子）。
+  try {
+    await initOnlineContext({
+      gamePrefix: 'admin',
+      sessionKey: 'admin_session',
+      paths: {
+        onlineUsers: 'online_users',
+        takenNames: 'taken_names',
+        rooms: 'rooms'
+      },
+      seatLabels: {},
+      roleNames: () => 'admin',
+      roleShort: () => 'a',
+      roleClass: () => 'admin',
+      initialBoardFn: () => ({}),
+      initialTurn: 0,
+      validateMoveFn: () => true,
+      checkGameStateFn: () => {},
+      getWinCellsFn: () => null,
+      launchOnlineGameFn: '',
+      onOnlineGameEndedHook: '',
+      teardownOnlineGameHook: '',
+      showRoomRouteHook: '',
+      returnToOnlineLobbyHook: '',
+      showOnlineLobbyHook: '',
+      showModeMenuHook: '',
+      bodyClassOnline: 'admin-view',
+      colorCodes: {},
+      makeMoveAdapter: (from, to) => [from, to],
+      handleClickFn: null,
+      domIds: { sideColumn: '', spectatorList: '', spectatorCount: '', chatMount: '' }
+    });
+    await ensureOwnerSeeded();
+  } catch (err) {
+    console.error('Seed admin owner failed:', err);
+  }
+  hideAllViews();
+  if (btnAdminEntry) btnAdminEntry.classList.add('hidden');
+  // Admin panel stays hidden until successful login (shown in showAdminDashboard)
+  btnBackMenu.classList.add('hidden');
+  currentAdminEmail = null;
+  if (adminLoginModal) adminLoginModal.classList.remove('hidden');
+  if (adminLoginError) adminLoginError.classList.add('hidden');
+  startAdminLoginListener();
+}
+
+// 以目前登入的管理員身分顯示管理後台儀表板。
+let adminTabListenersAttached = false;
+
+function showAdminDashboard() {
+  console.log('[main.js] showAdminDashboard called');
+  if (!adminPanelEl) return;
+  adminPanelEl.classList.remove('hidden');
+  if (adminLoginModal) adminLoginModal.classList.add('hidden');
+  // �Ȩt�ξ֦��̥i�s�W/�����޲z��
+  const viewerIsOwner = (currentAdminEmail || '').toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase();
+  const addSection = document.getElementById('admin-add-section');
+  if (addSection) addSection.classList.toggle('hidden', !viewerIsOwner);
+  renderAdminTab('admins');
+  if (!adminTabListenersAttached) {
+    document.querySelectorAll('#view-admin-panel .admin-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = /** @type {HTMLElement} */ (btn).dataset.tab;
+        if (tab) renderAdminTab(tab);
+      });
+    });
+    adminTabListenersAttached = true;
+  }
+}
+
+// 切換管理後台分頁並載入對應資料。
+async function renderAdminTab(tab) {
+  // 切換分頁按鈕狀態
+  document.querySelectorAll('#view-admin-panel .admin-tab').forEach(btn => {
+    btn.classList.toggle('active', /** @type {HTMLElement} */ (btn).dataset.tab === tab);
+  });
+  // 切換分頁面板
+  document.querySelectorAll('#view-admin-panel .admin-tab-panel').forEach(panel => {
+    panel.classList.toggle('active', panel.id === `admin-panel-${tab}`);
+  });
+
+  if (tab === 'admins') {
+    await renderAdminsList();
+  } else if (tab === 'rooms') {
+    await renderRoomsList();
+  } else if (tab === 'users') {
+    await renderUsersList();
+  }
+}
+
+// ----- 管理員名單 -----
+async function renderAdminsList() {
+  const container = document.getElementById('admin-admins-list');
+  if (!container) return;
+  container.innerHTML = '載入中…';
+  try {
+    const admins = await listAdmins();
+    if (admins.length === 0) {
+      container.innerHTML = '<div style="text-align:center;color:#aaa;padding:1rem;">目前沒有管理員。</div>';
+      return;
+    }
+    container.innerHTML = '';
+    const viewerIsOwner = (currentAdminEmail || '').toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase();
+    admins.forEach(admin => {
+      const isOwner = admin.email.toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase();
+      const item = document.createElement('div');
+      item.className = 'admin-list-item';
+      item.innerHTML = `
+        <div class="item-info">
+          <div><strong>${escapeHtml(admin.name && admin.name !== admin.email ? admin.name : admin.email)}</strong></div>
+          <div class="item-meta">${admin.email} ${isOwner ? '（系統擁有者）' : ''} ${admin.addedBy ? '·新增者：' + escapeHtml(admin.addedBy) : ''}</div>
+        </div>
+        <div class="admin-actions">
+          ${(viewerIsOwner && !isOwner) ? `<button class="btn-sm btn-danger" data-email="${escapeHtmlAttr(admin.email)}" title="移除管理員">移除</button>` : ''}
+        </div>
+      `;
+      const removeBtn = item.querySelector('.btn-danger');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', async () => {
+          if (!confirm(`確定要移除管理員「${admin.email}` + `」嗎？`)) return;
+          try {
+            await removeAdmin(admin.email);
+            await renderAdminsList();
+          } catch (err) {
+            alert('移除失敗：' + err.message);
+          }
+        });
+      }
+      container.appendChild(item);
+    });
+  } catch (err) {
+    container.innerHTML = '<div style="color:#ff8a80;">載入管理員失敗。</div>';
+    console.error('Load admins failed:', err);
+  }
+}
+
+// ----- 房間名單 -----
+async function renderRoomsList() {
+  const container = document.getElementById('admin-rooms-list');
+  if (!container) return;
+  container.innerHTML = '載入中…';
+  try {
+    const rooms = await listAllRooms();
+    if (rooms.length === 0) {
+      container.innerHTML = '<div style="text-align:center;color:#aaa;padding:1rem;">目前沒有對局房間。</div>';
+      return;
+    }
+    container.innerHTML = '';
+    rooms.forEach(room => {
+      const item = document.createElement('div');
+      item.className = 'admin-list-item';
+      const playerNames = room.players.map(p => p.name).join('、') || '無';
+      item.innerHTML = `
+        <div class="item-info">
+          <div><strong>${escapeHtml(room.roomName)}</strong></div>
+          <div class="item-meta">遊戲：${room.game} · 狀態：${room.status} · 玩家：${playerNames} · 旁觀：${room.spectatorCount}</div>
+        </div>
+        <div class="admin-actions">
+          <button class="btn-sm btn-danger" data-room-id="${escapeHtmlAttr(room.id)}" title="刪除房間">刪除</button>
+        </div>
+      `;
+      const removeBtn = item.querySelector('.btn-danger');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', async () => {
+          if (!confirm(`確定要刪除房間「${room.roomName}` + `」嗎？`)) return;
+          try {
+            await deleteRoom(room.id);
+            await renderRoomsList();
+          } catch (err) {
+            alert('刪除失敗：' + err.message);
+          }
+        });
+      }
+      container.appendChild(item);
+    });
+  } catch (err) {
+    container.innerHTML = '<div style="color:#ff8a80;">載入房間失敗。</div>';
+    console.error('Load rooms failed:', err);
+  }
+}
+
+// ----- 線上使用者名單 -----
+async function renderUsersList() {
+  const container = document.getElementById('admin-users-list');
+  if (!container) return;
+  container.innerHTML = '載入中…';
+  try {
+    const users = await listOnlineUsers();
+    if (users.length === 0) {
+      container.innerHTML = '<div style="text-align:center;color:#aaa;padding:1rem;">目前沒有線上使用者。</div>';
+      return;
+    }
+    container.innerHTML = '';
+    users.forEach(user => {
+      const item = document.createElement('div');
+      item.className = 'admin-list-item';
+      const lastSeen = user.lastSeen ? new Date(user.lastSeen).toLocaleString() : '未知';
+      item.innerHTML = `
+        <div class="item-info">
+          <div><strong>${escapeHtml(user.username)}</strong></div>
+          <div class="item-meta">狀態：${user.status} · 最後活動：${lastSeen}</div>
+        </div>
+        <div class="admin-actions">
+          <button class="btn-sm btn-danger" data-user-id="${escapeHtmlAttr(user.id)}" title="強制登出">踢出</button>
+        </div>
+      `;
+      const kickBtn = item.querySelector('.btn-danger');
+      if (kickBtn) {
+        kickBtn.addEventListener('click', async () => {
+          if (!confirm(`確定要強制登出使用者「${user.username}` + `」嗎？`)) return;
+          try {
+            const kickedName = await kickUser(user.id);
+            alert(`已將「${kickedName || user.username}` + `」強制登出。`);
+            await renderUsersList();
+          } catch (err) {
+            alert('登出失敗：' + err.message);
+          }
+        });
+      }
+      container.appendChild(item);
+    });
+  } catch (err) {
+    container.innerHTML = '<div style="color:#ff8a80;">載入使用者失敗。</div>';
+    console.error('Load users failed:', err);
+  }
+}
+
+// 簡單 HTML 轉義，避免插入資料時產生 XSS。
+function escapeHtml(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+function escapeHtmlAttr(text) {
+  return escapeHtml(String(text ?? ''));
+}
+// #endregion
+
+
 // #region CELL 2: 啟動象棋本機雙人、人機對戰與線上大廳初始化
 // Shared preparation for every LOCAL board (hotseat + human-vs-AI):
 // switch to the board view, hide online-only widgets, drop stale handlers and
 // dispose whatever controller is currently attached to the shared canvas.
 async function prepareLocalChessBoard() {
-  // Clean up any Gomoku controller to avoid cross-contamination
-  teardownGomoku();
+  // Tear down every game controller (local or online) before starting a new one.
+  gameRegistry.teardownAll();
+
+  clearAllGameUI();
 
   hideAllViews();
   chessSection.classList.remove('hidden');
@@ -96,7 +563,7 @@ async function prepareLocalChessBoard() {
   // Clear any leftover online button handlers / disabled state so local play
   // isn't blocked or double-triggered after an online session.
   ['btn-restart', 'btn-undo', 'btn-surrender', 'btn-draw', 'btn-flip-toggle'].forEach(id => {
-    const el = document.getElementById(id);
+    const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
     if (el) { el.onclick = null; el.disabled = false; }
   });
 
@@ -105,27 +572,9 @@ async function prepareLocalChessBoard() {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
   });
-
-  // If the previous game was an ONLINE controller, tear it down first (it
-  // locks input to a single colour and keeps Firebase listeners alive).
-  if (activeChessGame && activeChessGame.roomId) {
-    if (typeof window.__teardownOnlineChess === 'function') {
-      try { window.__teardownOnlineChess(); } catch (e) { /* ignore */ }
-    }
-    window.__teardownOnlineChess = null;
-    activeChessGame = null;
-  }
-
-  // Dispose the previous LOCAL controller too: it listens on the same canvas,
-  // so leaving it alive would make every click move a piece twice.
-  if (localChessGame) {
-    try { localChessGame.teardown(); } catch (e) { /* ignore */ }
-    localChessGame = null;
-  }
-  activeChessGame = null;
 }
 
-async function launchChineseChessLocalPvP() {
+async function launchChineseChessLocalPvPInner() {
   await prepareLocalChessBoard();
 
   // Hotseat uses the auto-flip toggle; online / PvE hide it.
@@ -133,12 +582,19 @@ async function launchChineseChessLocalPvP() {
   if (flipBtn) flipBtn.classList.remove('hidden');
 
   const { initChessGame } = await import('./chinese-chess/game.js');
-  localChessGame = initChessGame();
-  localChessGame.configureHotseat();
-  activeChessGame = localChessGame;
+  const game = initChessGame();
+  game.configureHotseat();
+  registerGameController('chess', game);
+  // Debug hook (same pattern as __debugDouDizhuGame) so DevTools can inspect
+  // the live controller (overlay/turn state) during support triage.
+  window.__debugChessGame = game;
 }
+const launchChineseChessLocalPvP = withGameErrorBoundary('chess', launchChineseChessLocalPvPInner, {
+  onError: logError,
+  context: 'chess:launchLocalPvP'
+});
 
-async function launchChineseChessLocalPvE(difficulty = 'medium') {
+async function launchChineseChessLocalPvEInner(difficulty = 'medium') {
   await prepareLocalChessBoard();
 
   // In PvE the human always keeps their own side at the bottom of the board,
@@ -147,65 +603,217 @@ async function launchChineseChessLocalPvE(difficulty = 'medium') {
   if (flipBtn) flipBtn.classList.add('hidden');
 
   const { initChessGame } = await import('./chinese-chess/game.js');
-  localChessGame = initChessGame();
-  activeChessGame = localChessGame;
+  const game = initChessGame();
+  registerGameController('chess', game);
 
   // Human = red (moves first), AI = black.
-  localChessGame.configureAI({ aiColor: 'b', humanColor: 'r', difficulty });
+  game.configureAI({ aiColor: 'b', humanColor: 'r', difficulty });
+  // Debug hook (same pattern as __debugDouDizhuGame).
+  window.__debugChessGame = game;
 }
+const launchChineseChessLocalPvE = withGameErrorBoundary('chess', launchChineseChessLocalPvEInner, {
+  onError: logError,
+  context: 'chess:launchLocalPvE'
+});
 
 // ---------------------------------------------------------------------------
 // Clean up the current online game's session (presence, lobby listeners, room)
 // ---------------------------------------------------------------------------
 async function cleanupCurrentOnlineGame() {
   // Stop presence heartbeat and release username claim
-  if (typeof window.__leaveOnlineRoom === 'function') {
-    try { window.__leaveOnlineRoom(); } catch (e) { /* ignore */ }
+  try {
+    const onlineIdentity = await import('./online-shared/online-identity.js');
+    onlineIdentity.stopPresenceHeartbeat();
+  } catch (e) {
+    logError(e, "cleanupCurrentOnlineGame: stopPresenceHeartbeat");
   }
-  // Clear online session (shared between chess and gomoku via online-shared context)
+  if (typeof window.__leaveOnlineRoom === 'function') {
+    try { window.__leaveOnlineRoom(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: leaveOnlineRoom"); }
+  }
+  // Reset lobby listeners (room list, online users) to prevent cross-game contamination
+  if (currentLobbyModule && typeof currentLobbyModule.resetLobbyListeners === 'function') {
+    try { currentLobbyModule.resetLobbyListeners(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: resetLobbyListeners"); }
+  }
+  // Remove all modal button / shared listeners from the lobby module so they
+  // do not accumulate across game switches (memory leak + wrong-game handlers).
+  if (currentLobbyModule && typeof currentLobbyModule.destroy === 'function') {
+    try { currentLobbyModule.destroy(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: destroyLobby"); }
+  }
+  // Clear game-specific localStorage session
+  if (currentOnlineGame) {
+    try {
+      const configPath = ONLINE_CONFIG_MODULE_PATHS[currentOnlineGame];
+      if (configPath) {
+        const config = await import(configPath);
+        if (config.ONLINE_CONFIG?.sessionKey) {
+          localStorage.removeItem(config.ONLINE_CONFIG.sessionKey);
+        }
+      }
+    } catch (e) { logError(e, "cleanupCurrentOnlineGame: clear session localStorage"); }
+  }
+  currentLobbyModule = null;
+  // Clear online session (shared between chess, gomoku, and doudizhu via online-shared context)
+  // Only clear if online context was initialized (i.e., user was in an online game)
   try {
     const { getSession } = await import('./online-shared/online-context.js');
-    const session = getSession();
-    session.username = '';
-    session.roomId = null;
-    session.role = null;
-    session.spectatorEntryActive = false;
-    session.roomUnsubscribe = null;
-  } catch (e) { /* ignore */ }
+    // getSession throws if context not initialized - catch silently since this is expected
+    // when switching to local mode without ever entering online mode
+    try {
+      const session = getSession();
+      session.username = '';
+      session.roomId = null;
+      session.role = null;
+      session.spectatorEntryActive = false;
+      session.roomUnsubscribe = null;
+    } catch (e) {
+      // Context not initialized - this is normal when entering local mode directly
+      if (!e.message.includes('not initialized')) {
+        logError(e, "cleanupCurrentOnlineGame: clear online session");
+      }
+    }
+  } catch (e) { logError(e, "cleanupCurrentOnlineGame: import online-context"); }
   currentOnlineGame = null;
+}
+
+// ---------------------------------------------------------------------------
+// Dou Dizhu teardown
+// ---------------------------------------------------------------------------
+function teardownDouDizhu() {
+  gameRegistry.teardown('doudizhu');
 }
 
 // ---------------------------------------------------------------------------
 // Local Gomoku (hotseat) match
 // ---------------------------------------------------------------------------
 function teardownGomoku() {
-  // Clean up online Gomoku if active
-  if (activeGomokuGame && activeGomokuGame.roomId) {
-    if (typeof window.__teardownOnlineGomoku === 'function') {
-      try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
-    }
-    window.__teardownOnlineGomoku = null;
-    activeGomokuGame = null;
-  }
-  const game = activeGomokuGame || localGomokuGame;
-  if (game && typeof game.teardown === 'function') {
-    try { game.teardown(); } catch (e) { /* ignore */ }
-  }
-  activeGomokuGame = null;
-  localGomokuGame = null;
+  gameRegistry.teardown('gomoku');
 }
 
-async function launchGomokuLocalPvP() {
-  teardownGomoku();
-  // Explicitly clear Chinese Chess controller to avoid cross-contamination
-  if (activeChessGame) {
-    try { activeChessGame.teardown(); } catch (e) { /* ignore */ }
-    activeChessGame = null;
-  }
-  if (localChessGame) {
-    try { localChessGame.teardown(); } catch (e) { /* ignore */ }
-    localChessGame = null;
-  }
+// ---------------------------------------------------------------------------
+// Local Dou Dizhu (hotseat + PvE) match
+// ---------------------------------------------------------------------------
+async function prepareLocalDouDizhuBoard() {
+  // Tear down every game controller (local or online) before starting a new one.
+  gameRegistry.teardownAll();
+
+  clearAllGameUI();
+
+  hideAllViews();
+  
+  doudizhuSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+  document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
+
+  // Hide Chinese Chess UI elements that might leak
+  const chessTurnIndicator = document.getElementById('turn-indicator');
+  const chessFlipToggle = document.getElementById('btn-flip-toggle');
+  const chessNameBar = document.getElementById('player-name-bar');
+  const chessSpecBanner = document.getElementById('spectator-banner');
+  const chessSideColumn = document.getElementById('online-side-column');
+  if (chessTurnIndicator) chessTurnIndicator.classList.add('hidden');
+  if (chessFlipToggle) chessFlipToggle.classList.add('hidden');
+  if (chessNameBar) chessNameBar.classList.add('hidden');
+  if (chessSpecBanner) chessSpecBanner.classList.add('hidden');
+  if (chessSideColumn) chessSideColumn.classList.add('hidden');
+
+  // Hide online-only UI
+  const nameBar = document.getElementById('doudizhu-player-name-bar');
+  const specBanner = document.getElementById('doudizhu-spectator-banner');
+  const sideColumn = document.getElementById('online-side-column-doudizhu');
+  if (nameBar) nameBar.classList.add('hidden');
+  if (specBanner) specBanner.classList.add('hidden');
+  if (sideColumn) sideColumn.classList.add('hidden');
+
+  // Clear any leftover online button handlers / disabled state
+  ['btn-doudizhu-restart', 'btn-doudizhu-undo', 'btn-doudizhu-surrender', 'btn-doudizhu-bid1', 'btn-doudizhu-bid2', 'btn-doudizhu-bid3', 'btn-doudizhu-pass-bid', 'btn-doudizhu-play', 'btn-doudizhu-pass'].forEach(id => {
+    const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
+    if (el) { el.onclick = null; el.disabled = false; }
+  });
+
+  // 認輸 is online-only
+  const surrenderBtn = document.getElementById('btn-doudizhu-surrender');
+  if (surrenderBtn) surrenderBtn.classList.add('hidden');
+}
+
+async function launchDouDizhuLocalPvPInner() {
+  await prepareLocalDouDizhuBoard();
+
+  const { initDouDizhuGame } = await import('./doudizhu/game.js');
+  const game = initDouDizhuGame();
+  game.configureHotseat();
+  registerGameController('doudizhu', game);
+
+  // Debug: expose game for browser debugging
+  window.__debugDouDizhuGame = game;
+
+  // Bind button handlers
+  bindDouDizhuLocalButtons();
+}
+const launchDouDizhuLocalPvP = withGameErrorBoundary('doudizhu', launchDouDizhuLocalPvPInner, {
+  onError: logError,
+  context: 'doudizhu:launchLocalPvP'
+});
+
+async function launchDouDizhuLocalPvEInner(difficulty = 'medium') {
+  await prepareLocalDouDizhuBoard();
+
+  const { initDouDizhuGame } = await import('./doudizhu/game.js');
+  const game = initDouDizhuGame();
+
+  // AI takes one of the farmer seats (index 1 or 2)
+  // For simplicity, AI is player 1 (first farmer), human is player 0
+  game.configureAI({ aiIndex: 1, humanIndex: 0, difficulty });
+  registerGameController('doudizhu', game);
+
+  // Debug: expose game for browser debugging
+  window.__debugDouDizhuGame = game;
+
+  // Bind button handlers
+  bindDouDizhuLocalButtons();
+}
+const launchDouDizhuLocalPvE = withGameErrorBoundary('doudizhu', launchDouDizhuLocalPvEInner, {
+  onError: logError,
+  context: 'doudizhu:launchLocalPvE'
+});
+
+function bindDouDizhuLocalButtons() {
+  const game = gameRegistry.get('doudizhu');
+  if (!game) return;
+
+  // Bid buttons
+  const bid1Btn = document.getElementById('btn-doudizhu-bid1');
+  const bid2Btn = document.getElementById('btn-doudizhu-bid2');
+  const bid3Btn = document.getElementById('btn-doudizhu-bid3');
+  const passBidBtn = document.getElementById('btn-doudizhu-pass-bid');
+  if (bid1Btn) bid1Btn.onclick = () => game.onBid1();
+  if (bid2Btn) bid2Btn.onclick = () => game.onBid2();
+  if (bid3Btn) bid3Btn.onclick = () => game.onBid3();
+  if (passBidBtn) passBidBtn.onclick = () => game.onPassBid();
+
+  // Play/Pass buttons
+  const playBtn = document.getElementById('btn-doudizhu-play');
+  const passBtn = document.getElementById('btn-doudizhu-pass');
+  if (playBtn) playBtn.onclick = () => game.onPlay();
+  if (passBtn) passBtn.onclick = () => game.onPass();
+
+  // Restart/Undo
+  const restartBtn = document.getElementById('btn-doudizhu-restart');
+  const undoBtn = document.getElementById('btn-doudizhu-undo');
+  restartBtn?.classList.toggle('hidden', !!game.roomId);
+  undoBtn?.classList.toggle('hidden', !!game.roomId);
+  if (restartBtn) restartBtn.onclick = game.roomId ? null : () => game.onRestart();
+  if (undoBtn) undoBtn.onclick = game.roomId ? null : () => game.undo();
+}
+
+// ---------------------------------------------------------------------------
+// Local Gomoku (hotseat) match
+// ---------------------------------------------------------------------------
+async function launchGomokuLocalPvPInner() {
+  // Tear down every game controller (local or online) before starting a new one.
+  gameRegistry.teardownAll();
+
+  clearAllGameUI();
+
   hideAllViews();
   gomokuSection.classList.remove('hidden');
   btnBackMenu.classList.remove('hidden');
@@ -221,7 +829,7 @@ async function launchGomokuLocalPvP() {
 
   // Clear leftover handlers
   ['btn-gomoku-restart', 'btn-gomoku-undo', 'btn-surrender-gomoku', 'btn-draw-gomoku'].forEach(id => {
-    const el = document.getElementById(id);
+    const el = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
     if (el) { el.onclick = null; el.disabled = false; }
   });
   // 認輸 / 和棋 are online-only, hide them in local mode
@@ -231,24 +839,31 @@ async function launchGomokuLocalPvP() {
   });
 
   const { initGomokuGame } = await import('./gomoku/game.js');
-  localGomokuGame = initGomokuGame();
-  activeGomokuGame = localGomokuGame;
+  registerGameController('gomoku', initGomokuGame());
 }
+const launchGomokuLocalPvP = withGameErrorBoundary('gomoku', launchGomokuLocalPvPInner, {
+  onError: logError,
+  context: 'gomoku:launchLocalPvP'
+});
 
 
 // #endregion
 // #region CELL 3: 事件綁定與路由監聽
-document.querySelectorAll('.game-card').forEach(card => {
+document.querySelectorAll('.game-card').forEach(cardEl => {
+  const card = /** @type {HTMLElement} */ (cardEl);
   card.addEventListener('click', () => {
     if (card.dataset.game === 'chinese-chess') {
       showChessModeMenu();
+    } else if (card.dataset.game === 'doudizhu') {
+      showDouDizhuModeMenu();
     } else if (card.dataset.game === 'gomoku') {
       showGomokuModeMenu();
     }
   });
 });
 
-document.querySelectorAll('.mode-card').forEach(card => {
+document.querySelectorAll('.mode-card').forEach(cardEl => {
+  const card = /** @type {HTMLElement} */ (cardEl);
   card.addEventListener('click', async () => {
     if (card.classList.contains('disabled')) return;
     const modeType = card.dataset.mode;
@@ -262,10 +877,10 @@ document.querySelectorAll('.mode-card').forEach(card => {
       }
       currentOnlineGame = 'chess';
       showOnlineLobby();
-      import('./chinese-chess/online.js').then(module => module.initOnlineLobby());
+      currentLobbyModule = await (await import('./chinese-chess/online.js')).initOnlineLobby();
     } else if (modeType === 'local-pve') {
       await cleanupCurrentOnlineGame();
-      showAiDifficultyModal();
+      showAiDifficultyModal(false);
     } else if (modeType === 'gomoku-local-pvp') {
       await cleanupCurrentOnlineGame();
       launchGomokuLocalPvP();
@@ -276,7 +891,23 @@ document.querySelectorAll('.mode-card').forEach(card => {
       }
       currentOnlineGame = 'gomoku';
       showOnlineLobby();
-      import('./gomoku/online.js').then(module => module.initOnlineLobby());
+      currentLobbyModule = await (await import('./gomoku/online.js')).initOnlineLobby();
+    } else if (modeType === 'doudizhu-local-pvp') {
+      await cleanupCurrentOnlineGame();
+      launchDouDizhuLocalPvP();
+    } else if (modeType === 'doudizhu-local-pve') {
+      await cleanupCurrentOnlineGame();
+      // Store the game type before opening the modal so the fallback/no-modal
+      // path and the modal copy see the correct game.
+      showAiDifficultyModal(true);
+    } else if (modeType === 'doudizhu-online-pvp') {
+      // If switching from other online, clean up first
+      if (currentOnlineGame === 'chess' || currentOnlineGame === 'gomoku') {
+        await cleanupCurrentOnlineGame();
+      }
+      currentOnlineGame = 'doudizhu';
+      showOnlineLobby();
+      currentLobbyModule = await (await import('./doudizhu/online.js')).initOnlineLobby();
     }
   });
 });
@@ -295,6 +926,8 @@ btnBackMenu.addEventListener('click', async () => {
     await cleanupCurrentOnlineGame();
     if (gameToReturn === 'gomoku') {
       showGomokuModeMenu();
+    } else if (gameToReturn === 'doudizhu') {
+      showDouDizhuModeMenu();
     } else {
       showChessModeMenu();
     }
@@ -302,30 +935,28 @@ btnBackMenu.addEventListener('click', async () => {
     // An ONLINE board: "返回" goes back to the room browser (lobby list)
     // instead of the mode menu. Leaving mid-game releases the seat and marks
     // the room waiting again, exactly like the in-room 返回 button does.
+    const activeChessGame = gameRegistry.get('chess');
     if (activeChessGame && activeChessGame.roomId) {
-      if (typeof window.__teardownOnlineChess === 'function') {
-        try { window.__teardownOnlineChess(); } catch (e) { /* ignore */ }
-      }
-      window.__teardownOnlineChess = null;
-      activeChessGame = null;
+      gameRegistry.teardown('chess');
       const hook = window.__leaveOnlineRoom;
       if (typeof hook === 'function') hook();
       showOnlineLobby();
     } else {
-      // Local board (hotseat or PvE): stop a queued AI reply before leaving.
-      if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
-        activeChessGame.cancelPendingAI();
+      // Local board (hotseat or PvE): stop a queued AI reply and tear down
+      // listeners before leaving so no canvas/resize/button handlers leak.
+      if (activeChessGame) {
+        if (typeof activeChessGame.cancelPendingAI === 'function') {
+          activeChessGame.cancelPendingAI();
+        }
+        gameRegistry.teardown('chess');
       }
       showChessModeMenu();
     }
   } else if (!gomokuSection.classList.contains('hidden')) {
     // Gomoku board (local or online): check if online game.
+    const activeGomokuGame = gameRegistry.get('gomoku');
     if (activeGomokuGame && activeGomokuGame.roomId) {
-      if (typeof window.__teardownOnlineGomoku === 'function') {
-        try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
-      }
-      window.__teardownOnlineGomoku = null;
-      activeGomokuGame = null;
+      gameRegistry.teardown('gomoku');
       const hook = window.__leaveOnlineRoom;
       if (typeof hook === 'function') hook();
       // Remove online mode classes
@@ -337,23 +968,31 @@ btnBackMenu.addEventListener('click', async () => {
       teardownGomoku();
       showMainLobby();
     }
+  } else if (!doudizhuSection.classList.contains('hidden')) {
+    // Dou Dizhu board (local or online): check if online game.
+    const activeDouDizhuGame = gameRegistry.get('doudizhu');
+    if (activeDouDizhuGame && activeDouDizhuGame.roomId) {
+      gameRegistry.teardown('doudizhu');
+      const hook = window.__leaveOnlineRoom;
+      if (typeof hook === 'function') hook();
+      showOnlineLobby();
+    } else {
+      // Local Dou Dizhu board: stop the game and return to its mode menu.
+      teardownDouDizhu();
+      showDouDizhuModeMenu();
+    }
   } else {
     showMainLobby();
   }
 });
 
 document.getElementById('btn-home').addEventListener('click', async () => {
+  const activeChessGame = gameRegistry.get('chess');
   if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
     activeChessGame.cancelPendingAI();
   }
-  // Clean up online Gomoku if active
+  const activeGomokuGame = gameRegistry.get('gomoku');
   if (activeGomokuGame && activeGomokuGame.roomId) {
-    if (typeof window.__teardownOnlineGomoku === 'function') {
-      try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
-    }
-    window.__teardownOnlineGomoku = null;
-    activeGomokuGame = null;
-    // Remove online mode classes
     document.body.classList.remove('online-gomoku');
     gomokuSection.classList.remove('body-online-gomoku');
   }
@@ -363,17 +1002,160 @@ document.getElementById('btn-home').addEventListener('click', async () => {
   }
   // Clean up any online session (presence, lobby listeners) from either game
   await cleanupCurrentOnlineGame();
-  teardownGomoku();
+  gameRegistry.teardownAll();
   showMainLobby();
 });
+
+// ===== 管理後台事件綁定 =====
+// 開啟管理後台登入視窗
+if (btnAdminEntry) {
+  btnAdminEntry.addEventListener('click', () => {
+    showAdminPanel();
+  });
+}
+
+// 管理後台「返回」：回主選單
+if (btnAdminBack) {
+  btnAdminBack.addEventListener('click', () => {
+    currentAdminEmail = null;
+    if (adminPanelEl) adminPanelEl.classList.add('hidden');
+    showMainLobby();
+  });
+}
+
+// 管理後台「登出」：重回登入視窗
+if (btnAdminLogout) {
+  btnAdminLogout.addEventListener('click', () => {
+    currentAdminEmail = null;
+    if (adminPanelEl) adminPanelEl.classList.add('hidden');
+    if (adminLoginModal) adminLoginModal.classList.remove('hidden');
+    if (adminLoginError) adminLoginError.classList.add('hidden');
+  });
+}
+
+// 登入彈窗：取消 → 回主選單
+if (btnAdminCancel) {
+  btnAdminCancel.addEventListener('click', () => {
+    if (adminLoginModal) adminLoginModal.classList.add('hidden');
+    showMainLobby();
+  });
+}
+
+// 登入彈窗：點擊 backdrop 關閉
+if (adminLoginModal) {
+  adminLoginModal.addEventListener('click', (e) => {
+    if (e.target === adminLoginModal) {
+      adminLoginModal.classList.add('hidden');
+      showMainLobby();
+    }
+  });
+}
+
+// 登入彈窗：以 Google 帳號驗證管理員
+// 優先使用 Google Identity Services（需設定 google-oauth-client-id），否則退回 GAS 伺服器身分（僅部署者可用）。
+const ADMIN_SIGNIN_POPUP_URL = 'https://board-games-online-65a0c.web.app/signin.html';
+
+async function admitAdminByEmail(googleEmail) {
+  console.log('[main.js] admitAdminByEmail called with:', googleEmail);
+  try {
+    console.log('[main.js] calling isAdmin');
+    const ok = await isAdmin(googleEmail);
+    console.log('[main.js] isAdmin result:', ok);
+    if (!ok) {
+      if (adminLoginError) {
+        adminLoginError.textContent = '這個 Google 帳號不是管理員，請向系統擁有者申請加入。';
+        adminLoginError.classList.remove('hidden');
+      }
+      return;
+    }
+    currentAdminEmail = googleEmail;
+    if (adminLoginError) adminLoginError.classList.add('hidden');
+    showAdminDashboard();
+  } catch (err) {
+    console.error('Admin login check failed:', err);
+    if (adminLoginError) {
+      adminLoginError.textContent = '檢查管理員資格失敗，請稍後再試。';
+      adminLoginError.classList.remove('hidden');
+    }
+  }
+}
+
+// Listen for ID token from the Firebase Hosting sign-in popup.
+// Admin login uses Firebase DB bridge (admin_login path) instead of postMessage,
+// because Cross-Origin-Opener-Policy blocks cross-origin postMessage.
+if (btnAdminLogin) {
+  btnAdminLogin.addEventListener('click', () => {
+    window.open(ADMIN_SIGNIN_POPUP_URL, 'admin-signin', 'width=500,height=700,noreferrer');
+  });
+}
+// 新增管理員
+const btnAdminAdd = document.getElementById('btn-admin-add');
+const adminNewEmail = /** @type {HTMLInputElement | null} */ (document.getElementById('admin-new-email'));
+const adminAddMsg = /** @type {HTMLElement | null} */ (document.getElementById('admin-add-msg'));
+if (btnAdminAdd) {
+  btnAdminAdd.addEventListener('click', async () => {
+    const email = (adminNewEmail ? adminNewEmail.value : '').trim();
+    if (!email) {
+      if (adminAddMsg) {
+        adminAddMsg.textContent = '請輸入信箱。';
+        adminAddMsg.classList.remove('hidden');
+        adminAddMsg.style.color = '#ff8a80';
+      }
+      return;
+    }
+    try {
+      await addAdmin(email, email, currentAdminEmail || '');
+      if (adminNewEmail) adminNewEmail.value = '';
+      if (adminAddMsg) {
+        adminAddMsg.textContent = `已新增管理員 ${email}`;
+        adminAddMsg.classList.remove('hidden');
+        adminAddMsg.style.color = '#a5d6a7';
+        adminAddMsg.style.color = '#a5d6a7';
+      }
+      await renderAdminsList();
+    } catch (err) {
+      console.error('Add admin failed:', err);
+      if (adminAddMsg) {
+        adminAddMsg.textContent = '新增失敗：' + err.message;
+        adminAddMsg.classList.remove('hidden');
+        adminAddMsg.style.color = '#ff8a80';
+      }
+    }
+  });
+}
 
 // ---- 人機對戰：難度選擇彈窗 ---------------------------------------------
 const aiDifficultyModal = document.getElementById('ai-difficulty-modal');
 
-function showAiDifficultyModal() {
+function showAiDifficultyModal(pendingDouDizhuPvE = false) {
+  // Always reset the pending-game flag for the current opening so a stale
+  // Doudizhu choice can never leak into a later Chinese Chess PvE launch.
+  window.__pendingDouDizhuPvE = !!pendingDouDizhuPvE;
+  const desc = document.getElementById('ai-difficulty-desc');
+  if (desc) {
+    desc.textContent = pendingDouDizhuPvE
+      ? '請選擇 AI 難度（你將對抗兩名 AI 玩家）'
+      : '請選擇 AI 難度（你執紅先手）';
+  }
+  const difficultyDescriptions = pendingDouDizhuPvE
+    ? { easy: '隨機出牌，適合初學者', medium: '依牌力叫牌，優先組合出牌', hard: '記牌判斷，配合隊友與阻擋對手' }
+    : { easy: '穩健應戰，適合初學者', medium: '會計算數步，攻守兼備', hard: '搜尋更深，攻守凌厲' };
+  if (aiDifficultyModal) {
+    aiDifficultyModal.querySelectorAll('.difficulty-btn').forEach(btnEl => {
+      const btn = /** @type {HTMLElement} */ (btnEl);
+      const description = btn.querySelector('span');
+      if (description) description.textContent = difficultyDescriptions[btn.dataset.difficulty];
+    });
+  }
   if (!aiDifficultyModal) {
     // Fallback: no modal markup -> start with the default difficulty.
-    launchChineseChessLocalPvE('medium');
+    const isDouDizhu = !!window.__pendingDouDizhuPvE;
+    window.__pendingDouDizhuPvE = false;
+    if (isDouDizhu) {
+      launchDouDizhuLocalPvE('medium');
+    } else {
+      launchChineseChessLocalPvE('medium');
+    }
     return;
   }
   aiDifficultyModal.classList.remove('hidden');
@@ -383,55 +1165,64 @@ function hideAiDifficultyModal() {
   if (aiDifficultyModal) aiDifficultyModal.classList.add('hidden');
 }
 
+function cancelAiDifficultyModal() {
+  window.__pendingDouDizhuPvE = false;
+  hideAiDifficultyModal();
+}
+
 if (aiDifficultyModal) {
   // Picking a level starts the match immediately with that difficulty.
-  aiDifficultyModal.querySelectorAll('.difficulty-btn').forEach(btn => {
+  aiDifficultyModal.querySelectorAll('.difficulty-btn').forEach(btnEl => {
+    const btn = /** @type {HTMLElement} */ (btnEl);
     btn.addEventListener('click', async () => {
       const difficulty = btn.dataset.difficulty || 'medium';
+      const isDouDizhu = !!window.__pendingDouDizhuPvE;
+      window.__pendingDouDizhuPvE = false;
       hideAiDifficultyModal();
       await cleanupCurrentOnlineGame();
-      launchChineseChessLocalPvE(difficulty);
+      if (isDouDizhu) {
+        launchDouDizhuLocalPvE(difficulty);
+      } else {
+        launchChineseChessLocalPvE(difficulty);
+      }
     });
   });
 
   // 取消 button + clicking the dimmed backdrop both close the dialog.
   const cancelBtn = document.getElementById('btn-ai-cancel');
-  if (cancelBtn) cancelBtn.addEventListener('click', hideAiDifficultyModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', cancelAiDifficultyModal);
   aiDifficultyModal.addEventListener('click', (e) => {
-    if (e.target === aiDifficultyModal) hideAiDifficultyModal();
+    if (e.target === aiDifficultyModal) cancelAiDifficultyModal();
   });
 }
 // #endregion
 
 // #region CELL 4: 對外路由 API 供線上模組使用
 // online.js needs to switch views and start the online game without a full reload.
-export function showRoomRoute() {
+function showRoomRoute() {
   showRoomView();
 }
 
-export function returnToOnlineLobby() {
+async function returnToOnlineLobby() {
   showOnlineLobby();
+  // Reset and re-initialize lobby listeners when returning from a room
+  // so the room list refreshes and shows current rooms.
+  if (currentLobbyModule) {
+    if (typeof currentLobbyModule.resetLobbyListeners === 'function') {
+      currentLobbyModule.resetLobbyListeners();
+    }
+    if (typeof currentLobbyModule.initOnlineLobby === 'function') {
+      await currentLobbyModule.initOnlineLobby();
+    }
+  }
 }
 
-export async function launchOnlineChess(roomData, userId, role) {
+async function launchOnlineChessInner(roomData, userId, role) {
   currentOnlineGame = 'chess';
-  // If a previous online game controller is still alive (e.g. a rematch started
-  // very quickly after the last game ended), tear it down first so we don't
-  // stack duplicate Firebase listeners on the same room.
-  if (typeof window.__teardownOnlineChess === 'function') {
-    try { window.__teardownOnlineChess(); } catch (e) { /* ignore */ }
-    window.__teardownOnlineChess = null;
-  }
-
-  // Explicitly clear Gomoku controller to avoid cross-contamination
-  teardownGomoku();
-
-  // The local hotseat controller shares the same canvas / buttons, so dispose
-  // it before the online controller attaches its own listeners.
-  if (localChessGame) {
-    try { localChessGame.teardown(); } catch (e) { /* ignore */ }
-    localChessGame = null;
-  }
+  // Tear down every other game and any previous Chess controller (including a
+  // fast rematch) before attaching the new controller's Firebase listeners.
+  gameRegistry.switchTo('chess');
+  gameRegistry.teardown('chess');
 
   hideAllViews();
   chessSection.classList.remove('hidden');
@@ -442,34 +1233,21 @@ export async function launchOnlineChess(roomData, userId, role) {
   const flipToggle = document.getElementById('btn-flip-toggle');
   if (flipToggle) flipToggle.classList.add('hidden');
 
-  const { initOnlineChessGame } = await import('./chinese-chess/game.js');
-  activeChessGame = initOnlineChessGame(roomData, userId, role);
-  return activeChessGame;
+  const { initOnlineChessGame } = await import('./chinese-chess/online-game-controller.js');
+  const game = initOnlineChessGame(roomData, userId, role);
+  registerGameController('chess', game, '__teardownOnlineChess');
+  return game;
 }
+const launchOnlineChess = withGameErrorBoundary('chess', launchOnlineChessInner, {
+  onError: logError,
+  context: 'chess:launchOnline'
+});
 
 // ---- Online Gomoku ---------------------------------------------------------
-export async function launchOnlineGomoku(roomData, userId, role) {
+async function launchOnlineGomokuInner(roomData, userId, role) {
   currentOnlineGame = 'gomoku';
-  if (typeof window.__teardownOnlineGomoku === 'function') {
-    try { window.__teardownOnlineGomoku(); } catch (e) { /* ignore */ }
-    window.__teardownOnlineGomoku = null;
-  }
-
-  // Explicitly clear Chinese Chess controller to avoid cross-contamination
-  if (activeChessGame) {
-    try { activeChessGame.teardown(); } catch (e) { /* ignore */ }
-    activeChessGame = null;
-  }
-  if (localChessGame) {
-    try { localChessGame.teardown(); } catch (e) { /* ignore */ }
-    localChessGame = null;
-  }
-
-  if (localGomokuGame) {
-    try { localGomokuGame.teardown(); } catch (e) { /* ignore */ }
-    localGomokuGame = null;
-  }
-  activeGomokuGame = null;
+  gameRegistry.switchTo('gomoku');
+  gameRegistry.teardown('gomoku');
 
   hideAllViews();
   gomokuSection.classList.remove('hidden');
@@ -479,10 +1257,43 @@ export async function launchOnlineGomoku(roomData, userId, role) {
   document.body.classList.add('online-gomoku');
   gomokuSection.classList.add('body-online-gomoku');
 
-  const { initOnlineGomokuGame } = await import('./gomoku/game.js');
-  activeGomokuGame = initOnlineGomokuGame(roomData, userId, role);
-  return activeGomokuGame;
+  const { initOnlineGomokuGame } = await import('./gomoku/online-game-controller.js');
+  const game = initOnlineGomokuGame(roomData, userId, role);
+  registerGameController('gomoku', game, '__teardownOnlineGomoku');
+  return game;
 }
+const launchOnlineGomoku = withGameErrorBoundary('gomoku', launchOnlineGomokuInner, {
+  onError: logError,
+  context: 'gomoku:launchOnline'
+});
+
+// ---- Online Dou Dizhu --------------------------------------------------------
+async function launchOnlineDouDizhuInner(roomData, userId, role) {
+  currentOnlineGame = 'doudizhu';
+  gameRegistry.switchTo('doudizhu');
+  gameRegistry.teardown('doudizhu');
+
+  hideAllViews();
+  doudizhuSection.classList.remove('hidden');
+  btnBackMenu.classList.remove('hidden');
+
+  // Online mode: add online-doudizhu body class
+  document.body.classList.add('online-doudizhu');
+
+  const { initOnlineDouDizhuGame } = await import('./doudizhu/online-game-controller.js');
+  const game = initOnlineDouDizhuGame(roomData, userId, role);
+  registerGameController('doudizhu', game, '__teardownOnlineDouDizhu');
+
+  // Bind local play/pass buttons for online mode as well (canvas buttons
+  // also work via handleClickFn, but HTML buttons should be functional too)
+  bindDouDizhuLocalButtons();
+
+  return game;
+}
+const launchOnlineDouDizhu = withGameErrorBoundary('doudizhu', launchOnlineDouDizhuInner, {
+  onError: logError,
+  context: 'doudizhu:launchOnline'
+});
 
 // Expose navigation on window so online.js can switch views synchronously and
 // reliably (avoids depending on dynamic re-import of this entry module, which
@@ -491,7 +1302,10 @@ window.__showRoomRoute = showRoomRoute;
 window.__returnToOnlineLobby = returnToOnlineLobby;
 window.__showOnlineLobby = showOnlineLobby;
 window.__showChessModeMenu = showChessModeMenu;
+window.__showGomokuModeMenu = showGomokuModeMenu;
+window.__showDouDizhuModeMenu = showDouDizhuModeMenu;
+window.__showAdminPanel = showAdminPanel;
 window.__launchOnlineChess = launchOnlineChess;
 window.__launchOnlineGomoku = launchOnlineGomoku;
+window.__launchOnlineDouDizhu = launchOnlineDouDizhu;
 // #endregion
-

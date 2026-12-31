@@ -4,15 +4,15 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 8px;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
   font-weight: bold;
   font-size: 1.1rem;
 }
 .player-name-bar.hidden { display: none; }
 .player-name-bar .pname {
-  padding: 4px 14px;
-  border-radius: 6px;
+  padding: 0.25rem 0.875rem;
+  border-radius: 0.375rem;
   background: rgba(0, 0, 0, 0.35);
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
@@ -21,7 +21,7 @@
 .player-name-bar .white-side { color: #f0f0f0; }
 .player-name-bar .vs { color: #ffd700; }
 .player-name-bar .pname.me {
-  outline: 2px solid #ffd700;
+  outline: 0.125rem solid #ffd700;
 }
 .player-name-bar .pname.me::after {
   content: '（你）';
@@ -38,21 +38,21 @@
 }
 .player-name-bar .pname.turn-active::before {
   content: '▶';
-  margin-right: 6px;
+  margin-right: 0.375rem;
   font-size: 0.9em;
   color: #ffd700;
 }
 .player-name-bar .red-side.turn-active {
   background: rgba(211, 47, 47, 0.45);
-  box-shadow: 0 0 14px rgba(255, 82, 82, 0.8), inset 0 0 0 2px #ff5252;
+  box-shadow: 0 0 0.875rem rgba(255, 82, 82, 0.8), inset 0 0 0 0.125rem #ff5252;
 }
 .player-name-bar .black-side.turn-active {
   background: rgba(77, 182, 172, 0.3);
-  box-shadow: 0 0 14px rgba(77, 182, 172, 0.85), inset 0 0 0 2px #4db6ac;
+  box-shadow: 0 0 0.875rem rgba(77, 182, 172, 0.85), inset 0 0 0 0.125rem #4db6ac;
 }
 .player-name-bar .white-side.turn-active {
   background: rgba(240, 240, 240, 0.4);
-  box-shadow: 0 0 14px rgba(240, 240, 240, 0.8), inset 0 0 0 2px #e0e0e0;
+  box-shadow: 0 0 0.875rem rgba(240, 240, 240, 0.8), inset 0 0 0 0.125rem #e0e0e0;
 }
 
 @keyframes turnPulse {
@@ -66,7 +66,7 @@
 
 .board-and-record {
   display: flex;
-  gap: 16px;
+  gap: 1rem;
   align-items: flex-start;
   /* Remove justify-content: center so board can be centered independently */
   width: 100%;
@@ -84,66 +84,104 @@
 
 /* Move-record side panel (LEFT) */
 .move-record-panel {
-  flex: 0 0 200px;
+  flex: 0 0 12.5rem;
   max-height: 62vh;
   display: flex;
   flex-direction: column;
   background: rgba(0, 0, 0, 0.35);
-  border: 1px solid #5c4033;
-  border-radius: 8px;
+  border: 0.063rem solid #5c4033;
+  border-radius: 0.5rem;
   overflow: hidden;
   order: 1;
 }
 
 /* Live board: right-hand column holding the spectator list + chat. */
 .online-side-column {
-  flex: 0 0 280px;
+  flex: 0 0 17.5rem;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
   min-height: 0;
   max-height: 62vh;
   order: 3;
 }
 .move-record-title {
-  padding: 10px;
+  padding: 0.625rem;
   font-weight: bold;
   color: #ffd700;
   background: rgba(0, 0, 0, 0.4);
-  border-bottom: 1px solid #5c4033;
+  border-bottom: 0.063rem solid #5c4033;
   text-align: center;
   font-size: 1.05rem;
 }
 .move-record-list {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   overflow: auto; /* Allow both x and y scrolling; x-scroll prevents text overflow on narrow screens */
   font-family: "Kaiti SC", "KaiTi", monospace;
   font-size: 1.05rem;
   line-height: 1.6;
   color: #eee;
 }
+.move-record-list,
+.move-record-list * {
+  user-select: text;
+  -webkit-user-select: text;
+}
 .move-record-list .mv-row {
   display: grid;
-  grid-template-columns: 2.4em 1fr 1fr;
-  gap: 6px;
-  /* white-space: nowrap removed to allow text wrapping on narrow screens */
+  grid-template-columns: 1fr 1fr;
+  gap: 0.375rem;
+  min-inline-size: 0;
 }
-.move-record-list .mv-no { color: #999; }
+
+/* Column 1: Move number + Player 1 */
+.move-record-list .mv-row > *:nth-child(1),
+.move-record-list .mv-row > *:nth-child(2) {
+  grid-column: 1;
+  min-inline-size: 0;
+}
+
+/* Column 2: Player 2 */
+.move-record-list .mv-row > *:nth-child(3) {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+/* Subgrid layout inside column 1 */
+@supports (grid-template-columns: subgrid) {
+  .move-record-list .mv-row {
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+  }
+  .move-record-list .mv-row > *:nth-child(1) { /* mv-no */
+    grid-column: 1;
+    padding-inline-end: 0.5rem;
+  }
+  .move-record-list .mv-row > *:nth-child(2) { /* Player 1 move */
+    grid-column: 2;
+  }
+  .move-record-list .mv-row > *:nth-child(3) { /* Player 2 move */
+    grid-column: 3;
+  }
+}
+
+/* Fallback: add gap via padding on move number */
+.move-record-list .mv-no { color: #999; padding-inline-end: 0.5rem; }
 .move-record-list .mv-red { color: #ff8a80; }
 .move-record-list .mv-black { color: #80cbc4; }
 .move-record-list .mv-white { color: #f0f0f0; }
 
 /* Copy button inside the move record panel header. */
 .btn-copy-moves {
-  margin-left: 12px;
-  padding: 6px 14px;
+  margin-left: 0.75rem;
+  padding: 0.375rem 0.875rem;
   font-size: 0.85rem;
   background-color: #4a6348;
   color: #ffffff;
   border: none;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   cursor: pointer;
   transition: background 0.2s;
   vertical-align: middle;
@@ -156,15 +194,15 @@
 }
 
 /* Tablets / desktops: widen the record panel alongside the larger board. */
-@media (min-width: 1100px) {
-  .move-record-panel { flex: 0 0 220px; max-height: 70vh; }
+@media (min-width: 68.75rem) {
+  .move-record-panel { flex: 0 0 13.75rem; max-height: 70vh; }
   .move-record-title { font-size: 1.15rem; }
   .move-record-list { font-size: 1.15rem; }
   .online-side-column { order: 3; }
 }
 
-/* Mobile (<=720px): Stack panels vertically under board. Order: Chat first, then Record. */
-@media (max-width: 720px) {
+/* Mobile (<=45rem): Stack panels vertically under board. Order: Chat first, then Record. */
+@media (max-width: 45rem) {
   .board-and-record {
     flex-direction: column;
     align-items: stretch;
@@ -192,49 +230,46 @@
   }
 }
 
-/* Very narrow screens: stack move record columns vertically to prevent overflow.
-   Layout: "1. BlackMove" on first line, "WhiteMove" indented on second line. */
-@media (max-width: 480px) {
+/* Very narrow screens: stack move record vertically.
+   Row 1: Move number + Player 1 move
+   Row 2: Player 2 move (full width) */
+@media (max-width: 30rem) {
   .move-record-list .mv-row {
     display: grid;
     grid-template-columns: auto 1fr;
     grid-template-rows: auto auto;
-    gap: 2px 4px;
-    /* Grid areas:
-       mv-no + mv-black on row 1
-       mv-white on row 2 (spans both columns) */
+    gap: 0.125rem 0.25rem;
   }
+  /* Player 1 column: Move number + Player 1 move on row 1 */
   .move-record-list .mv-no {
     font-weight: bold;
     color: #999;
     grid-row: 1;
     grid-column: 1;
+    min-inline-size: 0;
   }
+  .move-record-list .mv-red,
   .move-record-list .mv-black {
-    color: #80cbc4;
     grid-row: 1;
     grid-column: 2;
     padding-left: 0.5em;
+    min-inline-size: 0;
   }
-  .move-record-list .mv-red {
-    color: #ff8a80;
-    grid-row: 1;
-    grid-column: 2;
-    padding-left: 0.5em;
-  }
-  .move-record-list .mv-white {
-    color: #f0f0f0;
+  /* Player 2 move on row 2, spanning both columns */
+  .move-record-list .mv-white,
+  .move-record-list .mv-red + .mv-black {
     grid-row: 2;
-    grid-column: 1 / -1; /* span both columns */
-    padding-left: 2.5em; /* align under black/white move text */
-    margin-top: 2px;
+    grid-column: 1 / -1;
+    padding-left: 2.5em;
+    margin-top: 0.125rem;
+    min-inline-size: 0;
   }
-  /* For Gomoku (black/white) - mv-red is not used, mv-black is first move */
-  /* Handled by responsive layout; no empty ruleset needed */
+  .move-record-list .mv-white { color: #f0f0f0; }
+  .move-record-list .mv-red + .mv-black { color: #80cbc4; }
 }
 
-/* Mobile (<=720px): Stack panels vertically under board. Order: Chat first, then Record. */
-@media (max-width: 720px) {
+/* Mobile (<=45rem): Stack panels vertically under board. Order: Chat first, then Record. */
+@media (max-width: 45rem) {
   .board-and-record {
     flex-direction: column;
     align-items: stretch;
