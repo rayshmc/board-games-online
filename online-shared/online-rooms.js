@@ -9,8 +9,18 @@ import { getDb, getSession, getConfig, ROOM_STALE_MS } from './online-context.js
 import { createChatWidgets } from './chat.js';
 import { createNavigationModule } from './online-navigation.js';
 import { subscribeConnectionState } from './online-connection.js';
+import { getRoomDisplayName } from './online-paths.js';
+import { checkMode, onlineMode } from '../shared/game-availability.js';
 
 export function createRoomsModule(config) {
+  const ownerSession = getSession();
+  let destroyed = false;
+  let roomGeneration = 0;
+  // CODE GUARD: queued room work belongs to one session and one room visit.
+  function isCurrentRoom(roomId, generation = roomGeneration) {
+    return !!roomId && !destroyed && ownerSession === getSession() &&
+      ownerSession.roomId === roomId && generation === roomGeneration;
+  }
   const { 
     paths, 
     seatLabels, 
@@ -42,7 +52,8 @@ export function createRoomsModule(config) {
     return label.replace(/Player$/i, '').toLowerCase();
   });
   
-  const displayNames = roles.map(role => roleShort ? roleShort(role) : role);
+  const displayNames = roles.map((role, i) =>
+    config.seatNames?.[i] || `${roleShort ? roleShort(role) : role}方`);
 
   let seatDisconnect = null;
   function cancelSeatDisconnect() {
@@ -53,6 +64,8 @@ export function createRoomsModule(config) {
 
   // Keep a single room listener so we can unsubscribe when leaving/re-entering.
   function attachRoomListener(roomId) {
+    if (!isCurrentRoom(roomId)) return;
+    const generation = ++roomGeneration;
     const session = getSession();
     if (session.roomUnsubscribe) {
       session.roomUnsubscribe();
@@ -60,6 +73,7 @@ export function createRoomsModule(config) {
     }
     const roomRef = ref(getDb(), `${paths.rooms}/${roomId}`);
     session.roomUnsubscribe = onValue(roomRef, (snap) => {
+      if (!isCurrentRoom(roomId, generation)) return;
       if (!snap.exists()) {
         const wasCurrent = session.roomId;
         handleLeaveRoom(true);
@@ -73,14 +87,14 @@ export function createRoomsModule(config) {
   }
 
   function renderRoomView(roomId, room) {
+    if (!isCurrentRoom(roomId)) return;
     const session = getSession();
     const titleEl = document.getElementById('room-title-display');
     const tipEl = document.getElementById('room-status-tip');
 
     // Update title
     if (titleEl) {
-      const rawName = room.roomName;
-      titleEl.textContent = (rawName && rawName !== 'undefined') ? rawName : '對局桌';
+      titleEl.textContent = getRoomDisplayName(room, roomId, config.roomDisplayPrefix);
     }
 
     // Dynamically update player slots based on seatLabels
@@ -100,7 +114,7 @@ export function createRoomsModule(config) {
       const nameEl = slot.querySelector('p');
       const statusEl = slot.querySelector('.opponent-status');
 
-      if (h4) h4.textContent = displayNames[index] + '方';
+      if (h4) h4.textContent = displayNames[index];
       if (nameEl) nameEl.textContent = player ? player.name : '等待加入';
       if (statusEl) {
         statusEl.textContent = player ? '已入座' : '空位';
@@ -109,8 +123,10 @@ export function createRoomsModule(config) {
 
       // Disable button if seat taken by someone else
       if (btn) {
-        btn.disabled = !!(player && player.id !== session.userId);
-        btn.textContent = '選擇' + displayNames[index] + '方';
+        btn.disabled = !!(player && (config.seatNames || player.id !== session.userId));
+        btn.textContent = config.seatNames
+          ? (player ? (player.id === session.userId ? '你已入座' : '已有人入座') : '入座')
+          : '選擇' + displayNames[index];
       }
     });
 
@@ -146,7 +162,9 @@ export function createRoomsModule(config) {
           ? '所有座位已就座，開始對局！'
           : (matchLive ? '對局進行中，您正在旁觀此局。' : '座位已滿，您正在旁觀此桌。');
       } else {
-        tipEl.textContent = iAmSeated ? '您已入座，等待其他玩家加入...' : '請選擇您的陣營以開始對局...';
+        tipEl.textContent = config.seatNames
+          ? (iAmSeated ? '你已入座，等候其他玩家。三人到齊後開始叫分。' : '請選擇空位入座，三人到齊後叫分決定地主。')
+          : (iAmSeated ? '您已入座，等待其他玩家加入...' : '請選擇您的陣營以開始對局...');
       }
     }
 
@@ -172,6 +190,7 @@ export function createRoomsModule(config) {
   }
 
   function setSpectatorEntry(roomId, active) {
+    if (!isCurrentRoom(roomId)) return;
     const session = getSession();
     if (!roomId || !session.username) return;
     if (active) {
@@ -261,6 +280,8 @@ export function createRoomsModule(config) {
   }
 
   async function startOnlineMatch(roomId, room, role) {
+    if (!isCurrentRoom(roomId)) return;
+    const generation = roomGeneration;
     if (window.__onlineMatchStarted === roomId + ':' + role) return;
     window.__onlineMatchStarted = roomId + ':' + role;
 
@@ -274,10 +295,12 @@ export function createRoomsModule(config) {
         await launchHook(payload, session.userId, role);
       } else {
         const mainModule = /** @type {Record<string, any>} */ (await import('../main.js'));
+        if (!isCurrentRoom(roomId, generation)) return;
         const fn = mainModule[launchOnlineGameFn];
         await fn(payload, session.userId, role);
       }
     } catch (err) {
+      if (!isCurrentRoom(roomId, generation)) return;
       console.error('Launch online game failed:', err);
       window.__onlineMatchStarted = null;
       document.body.classList.remove(bodyClassOnline);
@@ -285,9 +308,14 @@ export function createRoomsModule(config) {
   }
 
   function setupRoomActionButtons() {
+    if (destroyed || ownerSession !== getSession()) return;
+    document.querySelector('.room-players-info')?.classList.toggle('three-player', roles.length === 3);
     const slots = document.querySelectorAll('.room-players-info .player-slot');
     const versus = document.querySelector('.room-players-info .room-vs');
-    if (versus) versus.hidden = roles.length === 3;
+    if (versus) {
+      versus.hidden = roles.length === 3;
+      versus.classList.toggle('hidden', roles.length === 3);
+    }
     if (roles.length === 3 && slots.length === 2) {
       const third = slots[1].cloneNode(true);
       third.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
@@ -318,7 +346,7 @@ export function createRoomsModule(config) {
   }
 
   function resetRoomAfterGame(roomId) {
-    if (!roomId) return;
+    if (!roomId || !isCurrentRoom(roomId)) return;
     // The room listener tears down the game and routes every client, including
     // the reset initiator, when it sees the transition back to waiting.
     const roomRef = ref(getDb(), `${paths.rooms}/${roomId}`);
@@ -352,9 +380,12 @@ export function createRoomsModule(config) {
     resetRoomAfterGame(roomId);
   };
 
-  function joinSeat(role) {
+  async function joinSeat(role) {
     const session = getSession();
-    if (!session.roomId) return;
+    const roomId = session.roomId;
+    const generation = roomGeneration;
+    if (!roomId || !isCurrentRoom(roomId, generation) ||
+        !await checkMode(onlineMode(config.gamePrefix)) || !isCurrentRoom(roomId, generation)) return;
 
     // Find seat key for this role
     const roleIndex = roles.indexOf(role);
@@ -369,8 +400,9 @@ export function createRoomsModule(config) {
     // different seat between the read and the write, and a user cannot end up
     // in two seats at once. The transaction re-runs if the room changes while
     // it is being processed, so the latest state is always used.
-    runTransaction(roomRef, (room) => {
-      if (!room) return; // abort: room does not exist
+    // Tentative room events can remove our spectator entry and cancel this transaction.
+    return runTransaction(roomRef, (room) => {
+      if (!room || !isCurrentRoom(roomId, generation)) return;
 
       const targetSeat = room[seatKey];
 
@@ -403,7 +435,8 @@ export function createRoomsModule(config) {
       newRoom.status = otherSeatKeys.every(k => newRoom[k]?.id) ? 'playing' : 'waiting';
 
       return newRoom;
-    }).then(result => {
+    }, { applyLocally: false }).then(result => {
+      if (!isCurrentRoom(roomId, generation)) return;
       if (result.committed) {
         // CODE GUARD: verify the seat was actually claimed in the committed
         // database state. If the transaction succeeded but the seat doesn't
@@ -440,6 +473,7 @@ export function createRoomsModule(config) {
         // Transaction aborted: seat taken, duplicate name, or room gone.
         // Re-read to show the most relevant alert.
         get(roomRef).then(snap => {
+          if (!isCurrentRoom(roomId, generation)) return;
           if (!snap.exists()) {
             alert('此對局桌已不存在。');
             handleLeaveRoom();
@@ -459,22 +493,27 @@ export function createRoomsModule(config) {
             }
           }
         }).catch(() => {
+          if (!isCurrentRoom(roomId, generation)) return;
           alert('入座失敗，請稍後再試。');
         });
       }
     }).catch(err => {
+      if (!isCurrentRoom(roomId, generation)) return;
       console.error('Join seat failed:', err);
       alert('入座失敗，請稍後再試。');
     });
   }
 
   function handleLeaveRoom(skipNavigation = false, becomeSpectator = false) {
+    if (destroyed || ownerSession !== getSession()) return;
     const session = getSession();
     const roomId = session.roomId;
+    const generation = roomGeneration;
 
     // If becoming a spectator, keep the user in the room but clear their seat.
     // Otherwise fully release the seat and spectator claims below.
     if (!becomeSpectator) {
+      roomGeneration++;
       cancelSeatDisconnect();
       stopRoomHeartbeat();
       document.body.classList.remove(bodyClassOnline);
@@ -498,6 +537,7 @@ export function createRoomsModule(config) {
     if (roomId) {
       const roomRef = ref(getDb(), `${paths.rooms}/${roomId}`);
       get(roomRef).then(snap => {
+        if (becomeSpectator && !isCurrentRoom(roomId, generation)) return;
         if (!snap.exists()) return;
         const room = snap.val();
         const updates = {};
@@ -562,8 +602,12 @@ export function createRoomsModule(config) {
     }
   }
 
-  function enterRoom(roomId) {
+  async function enterRoom(roomId) {
+    if (destroyed || ownerSession !== getSession()) return;
     const session = getSession();
+    // createNewRoom already checked before writing and assigned this room ID.
+    if (!roomId || (session.roomId !== roomId && !await checkMode(onlineMode(config.gamePrefix)))) return;
+    if (destroyed || session !== getSession() || !session.username || (session.roomId && session.roomId !== roomId)) return;
     session.roomId = roomId;
     session.role = null;
     session.spectatorEntryActive = false;
@@ -583,7 +627,7 @@ export function createRoomsModule(config) {
 
   function touchCurrentRoom(roomId) {
     const session = getSession();
-    if (!roomId || session.roomId !== roomId) return;
+    if (!roomId || !isCurrentRoom(roomId)) return;
     update(ref(getDb(), `${paths.rooms}/${roomId}`), { lastInteraction: Date.now() }).catch(() => {});
     if (session.username && session.spectatorEntryActive) {
       update(ref(getDb(), `${paths.rooms}/${roomId}/spectators/${session.userId}`), {
@@ -627,7 +671,7 @@ export function createRoomsModule(config) {
 
   // When the connection is restored, refresh room activity immediately instead
   // of waiting for the next 5s heartbeat tick.
-  subscribeConnectionState((isConnected) => {
+  const unsubscribeConnection = subscribeConnectionState((isConnected) => {
     if (!isConnected) return;
     try {
       const currentRoomId = getSession().roomId;
@@ -637,9 +681,22 @@ export function createRoomsModule(config) {
     }
   });
 
-  window.joinRoom = (roomId) => enterRoom(roomId);
+  const joinRoom = (roomId) => enterRoom(roomId);
+  const leaveOnlineRoom = (skipNavigation = false) => handleLeaveRoom(skipNavigation);
+  window.joinRoom = joinRoom;
+  window.__leaveOnlineRoom = leaveOnlineRoom;
 
-  window.__leaveOnlineRoom = (skipNavigation = false) => handleLeaveRoom(skipNavigation);
+  function destroy() {
+    handleLeaveRoom(true);
+    destroyed = true;
+    unsubscribeConnection();
+    stopRoomHeartbeat();
+    cancelSeatDisconnect();
+    destroyRoomChat();
+    destroyRoomSpectatorList();
+    if (window.joinRoom === joinRoom) window.joinRoom = null;
+    if (window.__leaveOnlineRoom === leaveOnlineRoom) window.__leaveOnlineRoom = null;
+  }
 
   return { 
     attachRoomListener, 
@@ -655,7 +712,8 @@ export function createRoomsModule(config) {
     destroyRoomChat,
     destroyRoomSpectatorList,
     startOnlineMatch,
-    resetRoomAfterGame
+    resetRoomAfterGame,
+    destroy
   };
 }
 // #endregion

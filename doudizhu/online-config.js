@@ -67,6 +67,7 @@ export const ONLINE_CONFIG = {
     PLAYER_2: 'farmer1Player',
     PLAYER_3: 'farmer2Player'
   },
+  seatNames: ['玩家一', '玩家二', '玩家三'],
   statusLabels: {
     waiting: '等待玩家加入',
     playing: '對戰中'

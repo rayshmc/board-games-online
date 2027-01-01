@@ -1,6 +1,7 @@
 ﻿// #region CELL 1: 路由管理與畫面切換控制
 // Firebase initializes lazily when the first online module is imported.
 import './shared/firebase-shim.js';
+import { initAvailability, allowed, checkMode, verifyAdmin, setOwnerCredential } from './shared/game-availability.js';
 import { GameRegistry } from './shared/game-registry.js';
 import { withGameErrorBoundary, installGlobalErrorHandlers } from './shared/error-boundary.js';
 import {
@@ -15,8 +16,7 @@ import {
   kickUser,
   ADMIN_OWNER_EMAIL
 } from './online-shared/online-admin.js';
-import { initOnlineContext, getDb } from './online-shared/online-context.js';
-import { ref, onChildAdded, remove as fbRemove } from 'firebase/database';
+import { initOnlineContext, getSession } from './online-shared/online-context.js';
 // CODE GUARD: GameRegistry and error boundary must exist as source files, not
 // just bundled artifacts. See ISSUES.md "Missing Source Files: GameRegistry and
 // ErrorBoundary imported but not in source tree". If these imports ever fail,
@@ -46,42 +46,11 @@ Stack: ${stack}` : '');
   // Could be extended to send to error tracking service (Sentry, etc.)
 }
 
-// Admin login Firebase DB bridge: popup writes ID token here, main app listens and verifies.
-// Works around Cross-Origin-Opener-Policy blocking postMessage between web.app and script.google.com.
-let adminLoginUnsubscribe = null;
-
-function startAdminLoginListener() {
-  const db = getDb();
-  const adminLoginRef = ref(db, 'admin_login');
-  adminLoginUnsubscribe = onChildAdded(adminLoginRef, async (snapshot) => {
-    const entry = snapshot.val();
-    if (!entry || !entry.email) {
-      fbRemove(snapshot.ref);
-      return;
-    }
-    const key = snapshot.key;
-    console.log('[main.js] admin_login entry received, checking admin whitelist for:', entry.email);
-    try {
-      await admitAdminByEmail(entry.email);
-      console.log('[main.js] admitAdminByEmail completed for:', entry.email);
-    } catch (err) {
-      console.error('[main.js] admitAdminByEmail threw:', err);
-      if (adminLoginError) {
-        adminLoginError.textContent = '登入處理失敗，請稍後再試。';
-        adminLoginError.classList.remove('hidden');
-      }
-    } finally {
-      // Remove entry to prevent reprocessing
-      try { fbRemove(ref(db, 'admin_login/' + key)); } catch (_) {}
-    }
-  });
-}
-
-function stopAdminLoginListener() {
-  if (adminLoginUnsubscribe) {
-    adminLoginUnsubscribe();
-    adminLoginUnsubscribe = null;
-  }
+let adminPopup = null;
+function clearAdmin() {
+  adminPopup = null;
+  currentAdminEmail = null;
+  setOwnerCredential(null);
 }
 
 /**
@@ -137,6 +106,8 @@ const ONLINE_CONFIG_MODULE_PATHS = {
 };
 // Store the lobby module's reset function for cleanup
 let currentLobbyModule = null;
+// CODE GUARD: only the latest navigation may finish an asynchronous game launch.
+let navigationId = 0;
 
 const menuSection = document.getElementById('main-content');
 const modeMenuSection = document.getElementById('chess-mode-menu');
@@ -242,7 +213,7 @@ function showMainLobby() {
   btnBackMenu.classList.add('hidden');
   document.body.classList.remove('online-chess', 'online-gomoku', 'online-doudizhu');
   if (btnAdminEntry) btnAdminEntry.classList.remove('hidden');
-  stopAdminLoginListener();
+  clearAdmin();
 }
 
 function showChessModeMenu() {
@@ -332,10 +303,9 @@ async function showAdminPanel() {
   if (btnAdminEntry) btnAdminEntry.classList.add('hidden');
   // Admin panel stays hidden until successful login (shown in showAdminDashboard)
   btnBackMenu.classList.add('hidden');
-  currentAdminEmail = null;
+  clearAdmin();
   if (adminLoginModal) adminLoginModal.classList.remove('hidden');
   if (adminLoginError) adminLoginError.classList.add('hidden');
-  startAdminLoginListener();
 }
 
 // 以目前登入的管理員身分顯示管理後台儀表板。
@@ -575,6 +545,7 @@ async function prepareLocalChessBoard() {
 }
 
 async function launchChineseChessLocalPvPInner() {
+  const navigation = navigationId;
   await prepareLocalChessBoard();
 
   // Hotseat uses the auto-flip toggle; online / PvE hide it.
@@ -582,6 +553,7 @@ async function launchChineseChessLocalPvPInner() {
   if (flipBtn) flipBtn.classList.remove('hidden');
 
   const { initChessGame } = await import('./chinese-chess/game.js');
+  if (navigation !== navigationId) return;
   const game = initChessGame();
   game.configureHotseat();
   registerGameController('chess', game);
@@ -595,6 +567,7 @@ const launchChineseChessLocalPvP = withGameErrorBoundary('chess', launchChineseC
 });
 
 async function launchChineseChessLocalPvEInner(difficulty = 'medium') {
+  const navigation = navigationId;
   await prepareLocalChessBoard();
 
   // In PvE the human always keeps their own side at the bottom of the board,
@@ -603,6 +576,7 @@ async function launchChineseChessLocalPvEInner(difficulty = 'medium') {
   if (flipBtn) flipBtn.classList.add('hidden');
 
   const { initChessGame } = await import('./chinese-chess/game.js');
+  if (navigation !== navigationId) return;
   const game = initChessGame();
   registerGameController('chess', game);
 
@@ -620,6 +594,16 @@ const launchChineseChessLocalPvE = withGameErrorBoundary('chess', launchChineseC
 // Clean up the current online game's session (presence, lobby listeners, room)
 // ---------------------------------------------------------------------------
 async function cleanupCurrentOnlineGame() {
+  const lobbyToDestroy = currentLobbyModule;
+  const gameToClear = currentOnlineGame;
+  let sessionToClear;
+  try { sessionToClear = getSession(); } catch { /* No online context yet. */ }
+  currentLobbyModule = null;
+  currentOnlineGame = null;
+  // CODE GUARD: detach the room before the first await; cleanup must not navigate.
+  if (typeof window.__leaveOnlineRoom === 'function') {
+    try { window.__leaveOnlineRoom(true); } catch (e) { logError(e, "cleanupCurrentOnlineGame: leaveOnlineRoom"); }
+  }
   // Stop presence heartbeat and release username claim
   try {
     const onlineIdentity = await import('./online-shared/online-identity.js');
@@ -627,22 +611,19 @@ async function cleanupCurrentOnlineGame() {
   } catch (e) {
     logError(e, "cleanupCurrentOnlineGame: stopPresenceHeartbeat");
   }
-  if (typeof window.__leaveOnlineRoom === 'function') {
-    try { window.__leaveOnlineRoom(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: leaveOnlineRoom"); }
-  }
   // Reset lobby listeners (room list, online users) to prevent cross-game contamination
-  if (currentLobbyModule && typeof currentLobbyModule.resetLobbyListeners === 'function') {
-    try { currentLobbyModule.resetLobbyListeners(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: resetLobbyListeners"); }
+  if (lobbyToDestroy && typeof lobbyToDestroy.resetLobbyListeners === 'function') {
+    try { lobbyToDestroy.resetLobbyListeners(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: resetLobbyListeners"); }
   }
   // Remove all modal button / shared listeners from the lobby module so they
   // do not accumulate across game switches (memory leak + wrong-game handlers).
-  if (currentLobbyModule && typeof currentLobbyModule.destroy === 'function') {
-    try { currentLobbyModule.destroy(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: destroyLobby"); }
+  if (lobbyToDestroy && typeof lobbyToDestroy.destroy === 'function') {
+    try { lobbyToDestroy.destroy(); } catch (e) { logError(e, "cleanupCurrentOnlineGame: destroyLobby"); }
   }
   // Clear game-specific localStorage session
-  if (currentOnlineGame) {
+  if (gameToClear) {
     try {
-      const configPath = ONLINE_CONFIG_MODULE_PATHS[currentOnlineGame];
+      const configPath = ONLINE_CONFIG_MODULE_PATHS[gameToClear];
       if (configPath) {
         const config = await import(configPath);
         if (config.ONLINE_CONFIG?.sessionKey) {
@@ -651,7 +632,6 @@ async function cleanupCurrentOnlineGame() {
       }
     } catch (e) { logError(e, "cleanupCurrentOnlineGame: clear session localStorage"); }
   }
-  currentLobbyModule = null;
   // Clear online session (shared between chess, gomoku, and doudizhu via online-shared context)
   // Only clear if online context was initialized (i.e., user was in an online game)
   try {
@@ -660,10 +640,12 @@ async function cleanupCurrentOnlineGame() {
     // when switching to local mode without ever entering online mode
     try {
       const session = getSession();
+      if (session !== sessionToClear) return;
       session.username = '';
       session.roomId = null;
       session.role = null;
       session.spectatorEntryActive = false;
+      if (session.roomUnsubscribe) session.roomUnsubscribe();
       session.roomUnsubscribe = null;
     } catch (e) {
       // Context not initialized - this is normal when entering local mode directly
@@ -672,7 +654,21 @@ async function cleanupCurrentOnlineGame() {
       }
     }
   } catch (e) { logError(e, "cleanupCurrentOnlineGame: import online-context"); }
-  currentOnlineGame = null;
+}
+
+async function openOnlineLobby(game, loadLobby, navigation) {
+  await cleanupCurrentOnlineGame();
+  if (navigation !== navigationId) return;
+  currentOnlineGame = game;
+  showOnlineLobby();
+  const module = await loadLobby();
+  if (navigation !== navigationId) return;
+  const lobby = await module.initOnlineLobby();
+  if (navigation !== navigationId) {
+    lobby.destroy();
+    return;
+  }
+  currentLobbyModule = lobby;
 }
 
 // ---------------------------------------------------------------------------
@@ -736,9 +732,11 @@ async function prepareLocalDouDizhuBoard() {
 }
 
 async function launchDouDizhuLocalPvPInner() {
+  const navigation = navigationId;
   await prepareLocalDouDizhuBoard();
 
   const { initDouDizhuGame } = await import('./doudizhu/game.js');
+  if (navigation !== navigationId) return;
   const game = initDouDizhuGame();
   game.configureHotseat();
   registerGameController('doudizhu', game);
@@ -755,9 +753,11 @@ const launchDouDizhuLocalPvP = withGameErrorBoundary('doudizhu', launchDouDizhuL
 });
 
 async function launchDouDizhuLocalPvEInner(difficulty = 'medium') {
+  const navigation = navigationId;
   await prepareLocalDouDizhuBoard();
 
   const { initDouDizhuGame } = await import('./doudizhu/game.js');
+  if (navigation !== navigationId) return;
   const game = initDouDizhuGame();
 
   // AI takes one of the farmer seats (index 1 or 2)
@@ -809,6 +809,7 @@ function bindDouDizhuLocalButtons() {
 // Local Gomoku (hotseat) match
 // ---------------------------------------------------------------------------
 async function launchGomokuLocalPvPInner() {
+  const navigation = navigationId;
   // Tear down every game controller (local or online) before starting a new one.
   gameRegistry.teardownAll();
 
@@ -839,6 +840,7 @@ async function launchGomokuLocalPvPInner() {
   });
 
   const { initGomokuGame } = await import('./gomoku/game.js');
+  if (navigation !== navigationId) return;
   registerGameController('gomoku', initGomokuGame());
 }
 const launchGomokuLocalPvP = withGameErrorBoundary('gomoku', launchGomokuLocalPvPInner, {
@@ -849,9 +851,22 @@ const launchGomokuLocalPvP = withGameErrorBoundary('gomoku', launchGomokuLocalPv
 
 // #endregion
 // #region CELL 3: 事件綁定與路由監聽
+initAvailability();
+// A restart begins another match even when the player stays on the board.
+for (const [game, button] of [['chess', 'btn-restart'], ['gomoku', 'btn-gomoku-restart'], ['doudizhu', 'btn-doudizhu-restart']]) {
+  document.getElementById(button)?.addEventListener('click', async event => {
+    const controller = gameRegistry.get(game);
+    if (!controller || controller.roomId || !/** @type {any} */ (window).google?.script?.run) return;
+    event.stopImmediatePropagation();
+    const mode = (game === 'chess' ? '' : `${game}-`) + (controller.isPvE?.() ? 'local-pve' : 'local-pvp');
+    if (await checkMode(mode) && gameRegistry.get(game) === controller) controller.restart();
+  }, true);
+}
 document.querySelectorAll('.game-card').forEach(cardEl => {
   const card = /** @type {HTMLElement} */ (cardEl);
   card.addEventListener('click', () => {
+    if (card.classList.contains('disabled')) return;
+    navigationId++;
     if (card.dataset.game === 'chinese-chess') {
       showChessModeMenu();
     } else if (card.dataset.game === 'doudizhu') {
@@ -866,53 +881,43 @@ document.querySelectorAll('.mode-card').forEach(cardEl => {
   const card = /** @type {HTMLElement} */ (cardEl);
   card.addEventListener('click', async () => {
     if (card.classList.contains('disabled')) return;
+    const navigation = ++navigationId;
     const modeType = card.dataset.mode;
+    if (!await checkMode(modeType) || card.closest('.hidden') || navigation !== navigationId) return;
     if (modeType === 'local-pvp') {
       await cleanupCurrentOnlineGame();
+      if (navigation !== navigationId) return;
       launchChineseChessLocalPvP();
     } else if (modeType === 'online-pvp') {
-      // If switching from Gomoku online, clean up first
-      if (currentOnlineGame === 'gomoku') {
-        await cleanupCurrentOnlineGame();
-      }
-      currentOnlineGame = 'chess';
-      showOnlineLobby();
-      currentLobbyModule = await (await import('./chinese-chess/online.js')).initOnlineLobby();
+      await openOnlineLobby('chess', () => import('./chinese-chess/online.js'), navigation);
     } else if (modeType === 'local-pve') {
       await cleanupCurrentOnlineGame();
+      if (navigation !== navigationId) return;
       showAiDifficultyModal(false);
     } else if (modeType === 'gomoku-local-pvp') {
       await cleanupCurrentOnlineGame();
+      if (navigation !== navigationId) return;
       launchGomokuLocalPvP();
     } else if (modeType === 'gomoku-online-pvp') {
-      // If switching from Chess online, clean up first
-      if (currentOnlineGame === 'chess') {
-        await cleanupCurrentOnlineGame();
-      }
-      currentOnlineGame = 'gomoku';
-      showOnlineLobby();
-      currentLobbyModule = await (await import('./gomoku/online.js')).initOnlineLobby();
+      await openOnlineLobby('gomoku', () => import('./gomoku/online.js'), navigation);
     } else if (modeType === 'doudizhu-local-pvp') {
       await cleanupCurrentOnlineGame();
+      if (navigation !== navigationId) return;
       launchDouDizhuLocalPvP();
     } else if (modeType === 'doudizhu-local-pve') {
       await cleanupCurrentOnlineGame();
+      if (navigation !== navigationId) return;
       // Store the game type before opening the modal so the fallback/no-modal
       // path and the modal copy see the correct game.
       showAiDifficultyModal(true);
     } else if (modeType === 'doudizhu-online-pvp') {
-      // If switching from other online, clean up first
-      if (currentOnlineGame === 'chess' || currentOnlineGame === 'gomoku') {
-        await cleanupCurrentOnlineGame();
-      }
-      currentOnlineGame = 'doudizhu';
-      showOnlineLobby();
-      currentLobbyModule = await (await import('./doudizhu/online.js')).initOnlineLobby();
+      await openOnlineLobby('doudizhu', () => import('./doudizhu/online.js'), navigation);
     }
   });
 });
 
 btnBackMenu.addEventListener('click', async () => {
+  const navigation = ++navigationId;
   if (roomSection && !roomSection.classList.contains('hidden')) {
     // Leaving an online room view: release seat / delete empty room, then lobby.
     const hook = window.__leaveOnlineRoom;
@@ -924,6 +929,7 @@ btnBackMenu.addEventListener('click', async () => {
     // Clean up the online session (presence, listeners) when leaving the lobby.
     const gameToReturn = currentOnlineGame; // Save before cleanup clears it
     await cleanupCurrentOnlineGame();
+    if (navigation !== navigationId) return;
     if (gameToReturn === 'gomoku') {
       showGomokuModeMenu();
     } else if (gameToReturn === 'doudizhu') {
@@ -987,6 +993,7 @@ btnBackMenu.addEventListener('click', async () => {
 });
 
 document.getElementById('btn-home').addEventListener('click', async () => {
+  const navigation = ++navigationId;
   const activeChessGame = gameRegistry.get('chess');
   if (activeChessGame && typeof activeChessGame.cancelPendingAI === 'function') {
     activeChessGame.cancelPendingAI();
@@ -1002,6 +1009,7 @@ document.getElementById('btn-home').addEventListener('click', async () => {
   }
   // Clean up any online session (presence, lobby listeners) from either game
   await cleanupCurrentOnlineGame();
+  if (navigation !== navigationId) return;
   gameRegistry.teardownAll();
   showMainLobby();
 });
@@ -1017,7 +1025,6 @@ if (btnAdminEntry) {
 // 管理後台「返回」：回主選單
 if (btnAdminBack) {
   btnAdminBack.addEventListener('click', () => {
-    currentAdminEmail = null;
     if (adminPanelEl) adminPanelEl.classList.add('hidden');
     showMainLobby();
   });
@@ -1026,7 +1033,7 @@ if (btnAdminBack) {
 // 管理後台「登出」：重回登入視窗
 if (btnAdminLogout) {
   btnAdminLogout.addEventListener('click', () => {
-    currentAdminEmail = null;
+    clearAdmin();
     if (adminPanelEl) adminPanelEl.classList.add('hidden');
     if (adminLoginModal) adminLoginModal.classList.remove('hidden');
     if (adminLoginError) adminLoginError.classList.add('hidden');
@@ -1052,15 +1059,27 @@ if (adminLoginModal) {
 }
 
 // 登入彈窗：以 Google 帳號驗證管理員
-// 優先使用 Google Identity Services（需設定 google-oauth-client-id），否則退回 GAS 伺服器身分（僅部署者可用）。
-const ADMIN_SIGNIN_POPUP_URL = 'https://board-games-online-65a0c.web.app/signin.html';
+const ADMIN_SIGNIN_POPUP_URL = 'https://board-games-online-65a0c.web.app/signin.html?v=1.2.4';
 
-async function admitAdminByEmail(googleEmail) {
-  console.log('[main.js] admitAdminByEmail called with:', googleEmail);
+window.addEventListener('message', async event => {
+  if (!adminPopup || event.source !== adminPopup || event.origin !== new URL(ADMIN_SIGNIN_POPUP_URL).origin ||
+      event.data?.type !== 'admin-credential') return;
+  const credential = event.data.credential;
+  adminPopup.postMessage({type:'admin-received'}, event.origin);
+  adminLoginError.textContent = '正在驗證管理員身分…';
+  adminLoginError.classList.remove('hidden');
   try {
-    console.log('[main.js] calling isAdmin');
+    const {email: googleEmail, canEdit, error} = await verifyAdmin(credential);
+    if (adminPopup !== event.source) return;
+    if (error) {
+      adminLoginError.textContent = error === 'GAS_AUTH_REQUIRED'
+        ? '伺服器尚未取得 Google 授權，請通知擁有者在 Apps Script 完成授權。'
+        : 'Google 帳號驗證失敗，請稍後再試。';
+      return;
+    }
+    if (!googleEmail) throw new Error('Google verification failed');
     const ok = await isAdmin(googleEmail);
-    console.log('[main.js] isAdmin result:', ok);
+    if (adminPopup !== event.source) return;
     if (!ok) {
       if (adminLoginError) {
         adminLoginError.textContent = '這個 Google 帳號不是管理員，請向系統擁有者申請加入。';
@@ -1069,6 +1088,8 @@ async function admitAdminByEmail(googleEmail) {
       return;
     }
     currentAdminEmail = googleEmail;
+    adminPopup = null;
+    setOwnerCredential(canEdit && googleEmail === ADMIN_OWNER_EMAIL ? credential : null);
     if (adminLoginError) adminLoginError.classList.add('hidden');
     showAdminDashboard();
   } catch (err) {
@@ -1078,14 +1099,15 @@ async function admitAdminByEmail(googleEmail) {
       adminLoginError.classList.remove('hidden');
     }
   }
-}
+});
 
-// Listen for ID token from the Firebase Hosting sign-in popup.
-// Admin login uses Firebase DB bridge (admin_login path) instead of postMessage,
-// because Cross-Origin-Opener-Policy blocks cross-origin postMessage.
 if (btnAdminLogin) {
   btnAdminLogin.addEventListener('click', () => {
-    window.open(ADMIN_SIGNIN_POPUP_URL, 'admin-signin', 'width=500,height=700,noreferrer');
+    adminPopup = window.open(`${ADMIN_SIGNIN_POPUP_URL}#admin=${location.origin}`, '_blank', 'width=500,height=700');
+    if (!adminPopup) {
+      adminLoginError.textContent = '請允許彈出式視窗後再試。';
+      adminLoginError.classList.remove('hidden');
+    }
   });
 }
 // 新增管理員
@@ -1179,6 +1201,8 @@ if (aiDifficultyModal) {
       const isDouDizhu = !!window.__pendingDouDizhuPvE;
       window.__pendingDouDizhuPvE = false;
       hideAiDifficultyModal();
+      if (!await checkMode(isDouDizhu ? 'doudizhu-local-pve' : 'local-pve') ||
+          document.getElementById(isDouDizhu ? 'doudizhu-mode-menu' : 'chess-mode-menu')?.classList.contains('hidden')) return;
       await cleanupCurrentOnlineGame();
       if (isDouDizhu) {
         launchDouDizhuLocalPvE(difficulty);
@@ -1200,10 +1224,12 @@ if (aiDifficultyModal) {
 // #region CELL 4: 對外路由 API 供線上模組使用
 // online.js needs to switch views and start the online game without a full reload.
 function showRoomRoute() {
+  if (!currentOnlineGame) return;
   showRoomView();
 }
 
 async function returnToOnlineLobby() {
+  if (!currentOnlineGame) return;
   showOnlineLobby();
   // Reset and re-initialize lobby listeners when returning from a room
   // so the room list refreshes and shows current rooms.
@@ -1217,7 +1243,24 @@ async function returnToOnlineLobby() {
   }
 }
 
+// Joining and taking a seat require fresh settings. Once the room has started,
+// every participant must receive the board, even with a stale menu snapshot.
+function canLaunchRoom(mode, room, userId) {
+  let session;
+  try { session = getSession(); } catch { return false; }
+  // CODE GUARD: availability alone never authorizes a stale room to replace local play.
+  return !!room?.roomId && room.roomId === session.roomId && userId === session.userId &&
+    (allowed(mode) || room.status === 'playing');
+}
+
 async function launchOnlineChessInner(roomData, userId, role) {
+  if (!canLaunchRoom('online-pvp', roomData, userId)) return;
+  const navigation = navigationId;
+  const session = getSession();
+  const roomVisit = session.roomUnsubscribe;
+  const { initOnlineChessGame } = await import('./chinese-chess/online-game-controller.js');
+  if (navigation !== navigationId || session !== getSession() || roomVisit !== session.roomUnsubscribe ||
+      !canLaunchRoom('online-pvp', roomData, userId)) return;
   currentOnlineGame = 'chess';
   // Tear down every other game and any previous Chess controller (including a
   // fast rematch) before attaching the new controller's Firebase listeners.
@@ -1233,7 +1276,6 @@ async function launchOnlineChessInner(roomData, userId, role) {
   const flipToggle = document.getElementById('btn-flip-toggle');
   if (flipToggle) flipToggle.classList.add('hidden');
 
-  const { initOnlineChessGame } = await import('./chinese-chess/online-game-controller.js');
   const game = initOnlineChessGame(roomData, userId, role);
   registerGameController('chess', game, '__teardownOnlineChess');
   return game;
@@ -1245,6 +1287,13 @@ const launchOnlineChess = withGameErrorBoundary('chess', launchOnlineChessInner,
 
 // ---- Online Gomoku ---------------------------------------------------------
 async function launchOnlineGomokuInner(roomData, userId, role) {
+  if (!canLaunchRoom('gomoku-online-pvp', roomData, userId)) return;
+  const navigation = navigationId;
+  const session = getSession();
+  const roomVisit = session.roomUnsubscribe;
+  const { initOnlineGomokuGame } = await import('./gomoku/online-game-controller.js');
+  if (navigation !== navigationId || session !== getSession() || roomVisit !== session.roomUnsubscribe ||
+      !canLaunchRoom('gomoku-online-pvp', roomData, userId)) return;
   currentOnlineGame = 'gomoku';
   gameRegistry.switchTo('gomoku');
   gameRegistry.teardown('gomoku');
@@ -1257,7 +1306,6 @@ async function launchOnlineGomokuInner(roomData, userId, role) {
   document.body.classList.add('online-gomoku');
   gomokuSection.classList.add('body-online-gomoku');
 
-  const { initOnlineGomokuGame } = await import('./gomoku/online-game-controller.js');
   const game = initOnlineGomokuGame(roomData, userId, role);
   registerGameController('gomoku', game, '__teardownOnlineGomoku');
   return game;
@@ -1269,6 +1317,13 @@ const launchOnlineGomoku = withGameErrorBoundary('gomoku', launchOnlineGomokuInn
 
 // ---- Online Dou Dizhu --------------------------------------------------------
 async function launchOnlineDouDizhuInner(roomData, userId, role) {
+  if (!canLaunchRoom('doudizhu-online-pvp', roomData, userId)) return;
+  const navigation = navigationId;
+  const session = getSession();
+  const roomVisit = session.roomUnsubscribe;
+  const { initOnlineDouDizhuGame } = await import('./doudizhu/online-game-controller.js');
+  if (navigation !== navigationId || session !== getSession() || roomVisit !== session.roomUnsubscribe ||
+      !canLaunchRoom('doudizhu-online-pvp', roomData, userId)) return;
   currentOnlineGame = 'doudizhu';
   gameRegistry.switchTo('doudizhu');
   gameRegistry.teardown('doudizhu');
@@ -1280,7 +1335,6 @@ async function launchOnlineDouDizhuInner(roomData, userId, role) {
   // Online mode: add online-doudizhu body class
   document.body.classList.add('online-doudizhu');
 
-  const { initOnlineDouDizhuGame } = await import('./doudizhu/online-game-controller.js');
   const game = initOnlineDouDizhuGame(roomData, userId, role);
   registerGameController('doudizhu', game, '__teardownOnlineDouDizhu');
 

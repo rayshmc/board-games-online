@@ -10,7 +10,7 @@
   min-height: 0;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.35);
-  border: 0.063rem solid #5c4033;
+  border: 0.063rem solid var(--border-secondary);
   border-radius: 0.5rem;
 }
 
@@ -18,8 +18,8 @@
 .chat-title {
   padding: 0.563rem 0.75rem;
   background: rgba(0, 0, 0, 0.4);
-  border-bottom: 0.063rem solid #5c4033;
-  color: #ffd700;
+  border-bottom: 0.063rem solid var(--border-secondary);
+  color: var(--accent-gold);
   font-size: 1rem;
   font-weight: bold;
 }
@@ -39,24 +39,24 @@
 }
 
 .chat-role.red {
-  background: rgba(211, 47, 47, 0.35);
-  color: #ff8a80;
+  background: rgba(168, 64, 71, 0.35);
+  color: var(--turn-red);
 }
 
 .chat-role.black {
-  background: rgba(77, 182, 172, 0.28);
-  color: #80cbc4;
+  background: rgba(137, 202, 187, 0.28);
+  color: var(--turn-black);
 }
 
 .chat-role.spectator {
   background: rgba(255, 255, 255, 0.12);
-  color: #cfd8cf;
+  color: var(--text-secondary);
 }
 
 /* Player who has joined the room but not picked a side yet. */
 .chat-role.unseated {
-  background: rgba(255, 215, 0, 0.16);
-  color: #ffd76a;
+  background: rgba(223, 195, 138, 0.16);
+  color: var(--accent-gold);
 }
 
 /* Chat text must stay selectable even though the global reset disables it. */
@@ -71,7 +71,7 @@
   gap: 0.375rem;
   font-size: 0.95rem;
   line-height: 1.4;
-  color: #eaf3ea;
+  color: var(--text-primary);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -83,21 +83,21 @@
 .chat-msg .chat-author {
   margin-right: 0.375rem;
   font-weight: bold;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 
 .chat-msg.me .chat-author {
-  color: #9fd6ff;
+  color: var(--info-text);
 }
 
 .chat-msg .chat-time {
   margin-left: 0.375rem;
   font-size: 0.75rem;
-  color: #8a9a8a;
+  color: var(--text-muted);
 }
 
 .chat-empty {
-  color: #9aa79a;
+  color: var(--text-muted);
   text-align: center;
   margin: auto 0;
 }
@@ -106,7 +106,7 @@
   display: flex;
   gap: 0.375rem;
   padding: 0.5rem;
-  border-top: 0.063rem solid #5c4033;
+  border-top: 0.063rem solid var(--border-secondary);
   background: rgba(0, 0, 0, 0.25);
 }
 
@@ -114,10 +114,10 @@
   flex: 1;
   min-width: 0;
   padding: 0.5rem 0.625rem;
-  border: 0.063rem solid #4a6348;
+  border: 0.063rem solid var(--border-primary);
   border-radius: 0.375rem;
-  background: #2b3a2a;
-  color: #fff;
+  background: var(--bg-primary);
+  color: var(--text-primary);
   font-size: 0.95rem;
   user-select: text;
   -webkit-user-select: text;
@@ -128,21 +128,21 @@
   padding: 0.5rem 0.875rem;
   border: none;
   border-radius: 0.375rem;
-  background: #d32f2f;
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--text-primary);
   font-size: 0.95rem;
   font-weight: bold;
   cursor: pointer;
 }
 
 .chat-send:hover {
-  background: #b71c1c;
+  background: var(--danger-hover);
 }
 
 .chat-hint {
   padding: 0.25rem 0.625rem 0.5rem;
   font-size: 0.78rem;
-  color: #9aa79a;
+  color: var(--text-muted);
   text-align: center;
 }
 
@@ -168,7 +168,7 @@
 
 .live-spectator-panel {
   background: rgba(0, 0, 0, 0.35);
-  border: 0.063rem solid #5c4033;
+  border: 0.063rem solid var(--border-secondary);
   border-radius: 0.5rem;
   padding: 0.625rem 0.75rem;
 }
@@ -177,7 +177,7 @@
   margin-bottom: 0.5rem;
   font-size: 1rem;
   font-weight: bold;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 
 .online-side-column .spectator-list {

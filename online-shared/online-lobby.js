@@ -2,7 +2,7 @@
 // @ts-nocheck
 // #region Shared Online Lobby Entry Point (parameterized by game config)
 // Consolidates the near-identical lobby initialization from Chinese Chess and Gomoku.
-import { initOnlineContext } from './online-context.js';
+import { initOnlineContext, getSession } from './online-context.js';
 import * as onlineIdentity from './online-identity.js';
 import { createRoomListModule } from './online-room-list.js';
 import { createRoomsModule } from './online-rooms.js';
@@ -23,12 +23,15 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
     touchCurrentRoom,
     enterRoom,
     handleLeaveRoom,
-    stopRoomHeartbeat
+    stopRoomHeartbeat,
+    destroy: destroyRooms
   } = createRoomsModule(config);
   const { goToRoomView, goToOnlineLobby, goToModeMenu } = createNavigationModule(config);
 
   // Track whether user is changing name after already entering the room
   let isChangingName = false;
+  let destroyed = false;
+  const isCurrent = () => !destroyed && session === getSession();
 
   // Optional toast function (Gomoku uses it, Chess doesn't)
   const showToast = getToastFn ? getToastFn() : () => {};
@@ -49,6 +52,7 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
   const submitBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-submit-username'));
   const sessionTipText = document.getElementById('session-tip-text');
   const usernameDisplay = document.getElementById('current-username-display');
+  const onUsernameInput = () => errorMsg.classList.add('hidden');
 
   const warnRestoredNameUnavailable = (name) => {
     session.username = '';
@@ -64,6 +68,7 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
   };
 
   function initOnlineLobby() {
+    if (!isCurrent()) return;
     if (session.username) {
       if (usernameDisplay) usernameDisplay.textContent = session.username;
       onlineIdentity.registerOnlinePresence();
@@ -96,6 +101,7 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
         // redundant retry loop is needed here (avoids nested backoff strategies).
         // No need for a separate isUsernameTakenOnline check.
         const ok = await onlineIdentity.claimUsername(savedName);
+        if (!isCurrent()) return;
 
         yesBtn.disabled = false;
         yesBtn.textContent = originalLabel;
@@ -131,6 +137,8 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
       if (!name) return;
 
       const ok = await onlineIdentity.claimUsername(name);
+      // CODE GUARD: a name claim can finish after Home or a mode switch.
+      if (!isCurrent()) return;
       if (!ok) {
         errorMsg.textContent = "此名稱已被線上其他人使用，請更換名稱";
         errorMsg.classList.remove('hidden');
@@ -168,7 +176,7 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
 
     if (!input.dataset.warningBound) {
       input.dataset.warningBound = '1';
-      input.addEventListener('input', () => errorMsg.classList.add('hidden'));
+      input.addEventListener('input', onUsernameInput);
     }
 
     document.getElementById('btn-create-room').onclick = () => {
@@ -193,7 +201,14 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
   // Call this from cleanupCurrentOnlineGame() in main.js before tearing down
   // the current lobby module.
   function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    resetLobbyListeners();
+    destroyRooms();
     document.removeEventListener('visibilitychange', _onVisibilityChange);
+    if (session !== getSession()) return;
+    usernameModal.classList.add('hidden');
+    sessionModal.classList.add('hidden');
     const yesBtn = document.getElementById('btn-session-yes');
     if (yesBtn) yesBtn.onclick = null;
     const noBtn = document.getElementById('btn-session-no');
@@ -203,7 +218,12 @@ export async function createLobbyModule(config, { getSessionKey, getToastFn } = 
     if (changeBtn) changeBtn.onclick = null;
     const createBtn = document.getElementById('btn-create-room');
     if (createBtn) createBtn.onclick = null;
-    if (input) input.removeEventListener('input', () => errorMsg.classList.add('hidden'));
+    if (input) {
+      input.removeEventListener('input', onUsernameInput);
+      delete input.dataset.warningBound;
+    }
+    document.querySelectorAll('.seat-btn, #btn-leave-room, #btn-leave-room-seat')
+      .forEach(button => { button.onclick = null; });
   }
 
   return { initOnlineLobby, resetLobbyListeners, destroy };

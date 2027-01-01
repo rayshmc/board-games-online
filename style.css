@@ -7,12 +7,12 @@
    - rem for accessible UI controls
 */
 /* Version the imports too: a new entry URL alone can reuse stale child CSS. */
-@import url('css/base.css?v=1.1.98');
-@import url('css/game.css?v=1.1.98');
-@import url('css/online.css?v=1.1.98');
-@import url('css/chat.css?v=1.1.98');
-@import url('css/mobile.css?v=1.1.98');
-@import url('css/record.css?v=1.1.98');
-@import url('css/gomoku.css?v=1.1.98');
-@import url('css/doudizhu.css?v=1.1.98');
-@import url('css/responsive-modern.css?v=1.1.98');
+@import url('css/base.css?v=1.2.13');
+@import url('css/game.css?v=1.2.13');
+@import url('css/online.css?v=1.2.13');
+@import url('css/chat.css?v=1.2.13');
+@import url('css/mobile.css?v=1.2.13');
+@import url('css/record.css?v=1.2.13');
+@import url('css/gomoku.css?v=1.2.13');
+@import url('css/doudizhu.css?v=1.2.13');
+@import url('css/responsive-modern.css?v=1.2.14');

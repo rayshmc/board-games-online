@@ -40,23 +40,37 @@
   --safe-left: env(safe-area-inset-left, 0);
   --safe-right: env(safe-area-inset-right, 0);
 
-  /* Palette */
-  --bg-primary: #2b3a2a;
-  --bg-header: #1e291d;
-  --bg-card: #3b5039;
-  --bg-panel: rgba(0, 0, 0, 0.35);
-  --border-primary: #4a6348;
-  --border-secondary: #5c4033;
-  --accent-gold: #ffd700;
-  --accent-red: #d32f2f;
-  --accent-red-hover: #b71c1c;
-  --accent-green: #2e7d32;
-  --text-primary: #ffffff;
-  --text-secondary: #d1e0d0;
-  --text-muted: #8a9a8a;
-  --turn-red: #ff5252;
-  --turn-black: #4db6ac;
-  --turn-white: #f0f0f0;
+  /* Shared surfaces and semantic colours; geometry stays in the existing rules. */
+  color-scheme: dark;
+  --font-ui: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bg-primary: #151e1b;
+  --bg-header: #101813;
+  --bg-card: #24332b;
+  --bg-panel: #1b2821;
+  --border-primary: #3c5043;
+  --border-secondary: #435348;
+  --control-bg: #344d3e;
+  --control-hover: #41604d;
+  --accent-gold: #dfc38a;
+  --accent-primary: #21796c;
+  --accent-primary-hover: #1c6b60;
+  --accent-green: #326c4c;
+  --success-hover: #28583e;
+  --success-text: #9bd3ad;
+  --danger: #a84047;
+  --danger-hover: #93363d;
+  --warning: #875c29;
+  --warning-hover: #714b20;
+  --warning-text: #edc489;
+  --info: #315f7b;
+  --info-hover: #284f67;
+  --info-text: #a4cce6;
+  --text-primary: #eff3ed;
+  --text-secondary: #bfcbc2;
+  --text-muted: #98aaa0;
+  --turn-red: #f39595;
+  --turn-black: #89cabb;
+  --turn-white: #f0f1e9;
 
   /* Type scale */
   --fs-xs: 0.75rem;
@@ -87,7 +101,7 @@ html { font-size: 1rem; -webkit-text-size-adjust: 100%; overflow-x: hidden; }
 body { overflow-x: hidden; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+  font-family: var(--font-ui);
   background-color: var(--bg-primary);
   color: var(--text-primary);
   min-block-size: 100vh;
@@ -253,7 +267,7 @@ body.online-gomoku .view-section {
   padding: var(--space-xs) var(--space-sm);
   border: none;
   border-radius: 0.4rem;
-  background-color: var(--border-primary);
+  background-color: var(--control-bg);
   color: var(--text-primary);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -262,7 +276,7 @@ body.online-gomoku .view-section {
   white-space: nowrap;
   min-block-size: 2rem;
 }
-.btn-secondary:hover { background-color: var(--border-secondary); }
+.btn-secondary:hover { background-color: var(--control-hover); }
 .btn-secondary:active { transform: scale(0.98); }
 
 /* 5. Menu / Lobby */
@@ -386,7 +400,7 @@ body.online-gomoku .view-section {
   padding: var(--space-xs) var(--space-md);
   border: none;
   border-radius: 0.4rem;
-  background-color: var(--accent-red);
+  background-color: var(--accent-primary);
   color: var(--text-primary);
   font-size: var(--fs-sm);
   font-weight: 700;
@@ -395,7 +409,7 @@ body.online-gomoku .view-section {
   white-space: nowrap;
   min-block-size: 2.25rem;
 }
-.btn-primary:hover { background-color: var(--accent-red-hover); }
+.btn-primary:hover { background-color: var(--accent-primary-hover); }
 .btn-primary:active { transform: scale(0.98); }
 
 .btn-disabled {
@@ -405,8 +419,8 @@ body.online-gomoku .view-section {
   padding: var(--space-xs) var(--space-md);
   border: none;
   border-radius: 0.4rem;
-  background-color: #555;
-  color: #aaa;
+  background-color: var(--control-bg);
+  color: var(--text-muted);
   font-size: var(--fs-sm);
   font-weight: 600;
   cursor: not-allowed;
@@ -624,10 +638,11 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
 .move-record-list {
   overflow: auto;
   padding: var(--space-sm);
-  font-family: "Kaiti SC", "KaiTi", "Noto Serif TC", monospace;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-sm);
   line-height: 1.4;
-  color: #eee;
+  color: var(--text-primary);
   min-block-size: 0;
   min-inline-size: 0;
 }
@@ -672,7 +687,7 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
 
 /* Fallback without subgrid: add gap via padding on move number */
 .move-record-list .mv-no {
-  color: #999;
+  color: var(--text-muted);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -680,13 +695,13 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
   padding-inline-end: var(--space-xs);
 }
 .move-record-list .mv-red {
-  color: #ff8a80;
+  color: var(--turn-red);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .move-record-list .mv-black {
-  color: #80cbc4;
+  color: var(--turn-black);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -700,7 +715,7 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
 .btn-copy-moves {
   padding: var(--space-xs) 0.5rem;
   font-size: var(--fs-sm);
-  background-color: var(--border-primary);
+  background-color: var(--control-bg);
   color: var(--text-primary);
   border: none;
   border-radius: 0.375rem;
@@ -709,7 +724,7 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
   white-space: nowrap;
   flex-shrink: 0;
 }
-.btn-copy-moves:hover { background-color: var(--border-secondary); }
+.btn-copy-moves:hover { background-color: var(--control-hover); }
 .btn-copy-moves.hidden { display: none; }
 
 /* 9. Online Side Column */
@@ -768,14 +783,14 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
-  border-radius:  pill;
-  background: rgba(0, 0, 0, 0.3);
+  border-radius: 999rem;
+  background: rgba(191, 203, 194, 0.06);
 }
 .turn.red { color: var(--turn-red); }
 .turn.black { color: var(--turn-black); }
 .turn.white { color: var(--turn-white); }
 .turn.check {
-  color: #ff9800;
+  color: var(--warning-text);
   animation: pulse 1.5s ease-in-out infinite;
 }
 @keyframes pulse {
@@ -835,7 +850,7 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
   align-items: center;
   justify-content: center;
   padding: var(--space-xs) var(--space-sm);
-  background: rgba(255, 215, 0, 0.2);
+  background: rgba(223, 195, 138, 0.2);
   border: 0.0625rem solid var(--accent-gold);
   border-radius: 0.4rem;
   color: var(--accent-gold);
@@ -874,7 +889,7 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
   padding: var(--space-sm) var(--space-md);
   border: none;
   border-radius: 0.5rem;
-  background-color: var(--border-primary);
+  background-color: var(--control-bg);
   color: var(--text-primary);
   font-size: var(--fs-base);
   font-weight: 700;
@@ -885,32 +900,32 @@ body:not(.online-chess):not(.online-gomoku):not(.online-doudizhu) #view-doudizhu
   min-block-size: 3rem;
   text-align: center;
 }
-.btn:hover:not(:disabled) { background-color: var(--border-secondary); }
+.btn:hover:not(:disabled) { background-color: var(--control-hover); }
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-danger { background-color: #c62828; }
-.btn-danger:hover:not(:disabled) { background-color: #b71c1c; }
-.btn-warn { background-color: #f57c00; }
-.btn-warn:hover:not(:disabled) { background-color: #e65100; }
+.btn-danger { background-color: var(--danger); }
+.btn-danger:hover:not(:disabled) { background-color: var(--danger-hover); }
+.btn-warn { background-color: var(--warning); }
+.btn-warn:hover:not(:disabled) { background-color: var(--warning-hover); }
 body.online-chess #btn-restart,
 body.online-gomoku #btn-gomoku-restart {
-  background-color: #1565c0;
-  border: 0.0625rem solid #0d47a1;
+  background-color: var(--info);
+  border: 0.0625rem solid var(--info-hover);
 }
 body.online-chess #btn-restart:hover:not(:disabled),
-body.online-gomoku #btn-gomoku-restart:hover:not(:disabled) { background-color: #0d47a1; }
+body.online-gomoku #btn-gomoku-restart:hover:not(:disabled) { background-color: var(--info-hover); }
 body.online-chess #btn-surrender,
 body.online-gomoku #btn-surrender-gomoku {
-  background-color: #8e0000;
-  border: 0.0625rem solid #5c0000;
+  background-color: var(--danger);
+  border: 0.0625rem solid var(--danger);
 }
 body.online-chess #btn-surrender:hover:not(:disabled),
-body.online-gomoku #btn-surrender-gomoku:hover:not(:disabled) { background-color: #6b0000; }
+body.online-gomoku #btn-surrender-gomoku:hover:not(:disabled) { background-color: var(--danger-hover); }
 body.online-gomoku #btn-draw-gomoku {
-  background-color: #f57c00;
-  border: 0.0625rem solid #e65100;
+  background-color: var(--warning);
+  border: 0.0625rem solid var(--warning-hover);
 }
-body.online-gomoku #btn-draw-gomoku:hover:not(:disabled) { background-color: #e65100; }
+body.online-gomoku #btn-draw-gomoku:hover:not(:disabled) { background-color: var(--warning-hover); }
 
 body:not(.online-chess):not(.online-gomoku) #btn-surrender,
 body:not(.online-chess):not(.online-gomoku) #btn-draw,
@@ -919,8 +934,8 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   display: none !important;
 }
 
-#btn-flip-toggle.active { background-color: var(--accent-green); border: 0.0625rem solid #1b5e20; }
-#btn-flip-toggle.active:hover:not(:disabled) { background-color: #1b5e20; }
+#btn-flip-toggle.active { background-color: var(--accent-green); border: 0.0625rem solid var(--success-hover); }
+#btn-flip-toggle.active:hover:not(:disabled) { background-color: var(--success-hover); }
 
 /* 14. Modals */
 .modal {
@@ -978,9 +993,9 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
 .modal-content input:focus {
   outline: none;
   border-color: var(--accent-gold);
-  box-shadow: 0 0 0 0.125rem rgba(255, 215, 0, 0.3);
+  box-shadow: 0 0 0 0.125rem rgba(223, 195, 138, 0.3);
 }
-.error-msg { color: #ff8a80; font-size: var(--fs-xs); margin-block-start: var(--space-xs); }
+.error-msg { color: var(--turn-red); font-size: var(--fs-xs); margin-block-start: var(--space-xs); }
 .error-msg.hidden { display: none; }
 .request-actions,
 .difficulty-grid {
@@ -1004,7 +1019,7 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.05s ease;
   min-block-size: 4rem;
 }
-.difficulty-btn:hover { border-color: var(--accent-gold); background: rgba(255, 215, 0, 0.1); }
+.difficulty-btn:hover { border-color: var(--accent-gold); background: rgba(223, 195, 138, 0.1); }
 .difficulty-btn:active { transform: scale(0.98); }
 .difficulty-btn strong { font-size: var(--fs-base); color: var(--accent-gold); }
 .difficulty-btn span { font-size: var(--fs-xs); color: var(--text-muted); }
@@ -1036,7 +1051,7 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   gap: var(--space-xs);
   font-size: clamp(var(--fs-xs), 2.5cqw, var(--fs-sm));
   line-height: 1.4;
-  color: #eaf3ea;
+  color: var(--text-primary);
   min-block-size: 5rem;
   max-block-size: 25vh;
   user-select: text;
@@ -1048,7 +1063,7 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   font-weight: 700;
   color: var(--accent-gold);
 }
-.chat-msg.me .chat-author { color: #9fd6ff; }
+.chat-msg.me .chat-author { color: var(--info-text); }
 .chat-msg .chat-time {
   margin-inline-start: var(--space-xs);
   font-size: clamp(var(--fs-xs), 2cqw, var(--fs-xs));
@@ -1077,13 +1092,13 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
 .chat-input:focus {
   outline: none;
   border-color: var(--accent-gold);
-  box-shadow: 0 0 0 0.125rem rgba(255, 215, 0, 0.3);
+  box-shadow: 0 0 0 0.125rem rgba(223, 195, 138, 0.3);
 }
 .chat-send {
   padding: var(--space-xs) var(--space-md);
   border: none;
   border-radius: 0.3rem;
-  background: var(--accent-red);
+  background: var(--accent-primary);
   color: var(--text-primary);
   font-size: var(--fs-sm);
   font-weight: 700;
@@ -1092,7 +1107,7 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   white-space: nowrap;
   min-block-size: 2rem;
 }
-.chat-send:hover { background: var(--accent-red-hover); }
+.chat-send:hover { background: var(--accent-primary-hover); }
 .chat-hint {
   padding: var(--space-xs) var(--space-sm);
   font-size: var(--fs-xs);
@@ -1112,11 +1127,11 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   line-height: 1.5;
   vertical-align: middle;
 }
-.chat-role.red { background: rgba(211, 47, 47, 0.35); color: #ff8a80; }
-.chat-role.black { background: rgba(77, 182, 172, 0.28); color: #80cbc4; }
-.chat-role.white { background: rgba(240, 240, 240, 0.12); color: var(--turn-white); }
-.chat-role.spectator { background: rgba(255, 255, 255, 0.12); color: #cfd8cf; }
-.chat-role.unseated { background: rgba(255, 215, 0, 0.16); color: #ffd76a; }
+.chat-role.red { background: rgba(168, 64, 71, 0.35); color: var(--turn-red); }
+.chat-role.black { background: rgba(137, 202, 187, 0.28); color: var(--turn-black); }
+.chat-role.white { background: rgba(240, 241, 233, 0.12); color: var(--turn-white); }
+.chat-role.spectator { background: rgba(255, 255, 255, 0.12); color: var(--text-secondary); }
+.chat-role.unseated { background: rgba(223, 195, 138, 0.16); color: var(--accent-gold); }
 .online-lobby-wrapper .chat-panel { max-block-size: 21.25rem; }
 
 /* 16. Mobile Responsive */
@@ -1249,7 +1264,7 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
     grid-row: 1;
     grid-column: 1;
     font-weight: 700;
-    color: #999;
+    color: var(--text-muted);
   }
   .move-record-list .mv-black,
   .move-record-list .mv-red {
@@ -1419,8 +1434,8 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   font-weight: 600;
   min-inline-size: 5rem;
 }
-.opponent-status.online { background: rgba(76, 175, 80, 0.3); color: #81c784; }
-.opponent-status.offline { background: rgba(158, 158, 158, 0.3); color: #bdbdbd; }
+.opponent-status.online { background: rgba(50, 108, 76, 0.3); color: var(--success-text); }
+.opponent-status.offline { background: rgba(158, 158, 158, 0.3); color: var(--text-muted); }
 .room-vs { font-size: var(--fs-lg); font-weight: 700; color: var(--accent-gold); white-space: nowrap; }
 .room-status-row { text-align: center; margin: var(--space-sm) 0; }
 .room-status-row p { font-size: var(--fs-sm); color: var(--text-secondary); margin: var(--space-xs) 0; }
@@ -1458,7 +1473,7 @@ body:not(.online-chess):not(.online-gomoku) #btn-draw-gomoku {
   display: inline-flex;
   align-items: center;
   padding: var(--space-xs) var(--space-sm);
-  background: rgba(255, 215, 0, 0.2);
+  background: rgba(223, 195, 138, 0.2);
   border: 0.0625rem solid var(--accent-gold);
   border-radius: 1.5rem;
   color: var(--accent-gold);
@@ -1491,7 +1506,7 @@ body.online-gomoku .online-lobby-wrapper {
   border: 0.125rem solid var(--border-primary);
   border-radius: 1.25rem;
   box-shadow:
-    inset 0 0.0625rem 0 rgba(255, 215, 0, 0.08),
+    inset 0 0.0625rem 0 rgba(223, 195, 138, 0.08),
     0 0.5rem 2rem rgba(0, 0, 0, 0.25);
   padding: var(--space-xl);
 }
@@ -1568,7 +1583,7 @@ body.online-gomoku .online-lobby-wrapper::before {
 }
 .room-item:hover {
   border-color: var(--accent-gold);
-  box-shadow: 0 0.5rem 1.5rem rgba(255, 215, 0, 0.12);
+  box-shadow: 0 0.5rem 1.5rem rgba(223, 195, 138, 0.12);
   transform: translateY(-0.125rem);
 }
 .room-item:hover::before { opacity: 1; }
@@ -1583,7 +1598,7 @@ body.online-gomoku .room-players-info {
   border: 0.0625rem solid var(--border-primary);
   border-radius: 0.75rem;
   padding: var(--space-lg);
-  box-shadow: inset 0 0.0625rem 0 rgba(255, 215, 0, 0.05);
+  box-shadow: inset 0 0.0625rem 0 rgba(223, 195, 138, 0.05);
 }
 body.online-chess .player-slot,
 body.online-gomoku .player-slot {
@@ -1637,7 +1652,7 @@ body.online-gomoku .spectator-panel {
   border-radius: 0.75rem;
   padding: var(--space-md);
   margin-block-start: var(--space-lg);
-  box-shadow: inset 0 0.0625rem 0 rgba(255, 215, 0, 0.05);
+  box-shadow: inset 0 0.0625rem 0 rgba(223, 195, 138, 0.05);
 }
 .spectator-panel-title {
   display: flex;
@@ -1695,7 +1710,7 @@ body.online-gomoku .spectator-panel {
 #username-input:focus {
   outline: none;
   border-color: var(--accent-gold);
-  box-shadow: 0 0 0 0.125rem rgba(255, 215, 0, 0.3);
+  box-shadow: 0 0 0 0.125rem rgba(223, 195, 138, 0.3);
 }
 
 #view-gomoku .gomoku-header {
@@ -1719,8 +1734,8 @@ body.online-gomoku .spectator-panel {
 .turn-indicator-box.white { border: 0.125rem solid var(--turn-white); }
 .gomoku-board-container { aspect-ratio: 1 / 1; }
 
-#btn-flip-toggle.active { background-color: var(--accent-green); border: 0.0625rem solid #1b5e20; }
-#btn-flip-toggle.active:hover:not(:disabled) { background-color: #1b5e20; }
+#btn-flip-toggle.active { background-color: var(--accent-green); border: 0.0625rem solid var(--success-hover); }
+#btn-flip-toggle.active:hover:not(:disabled) { background-color: var(--success-hover); }
 
 body.online-chess #btn-flip-toggle,
 body.online-gomoku #btn-flip-toggle,
@@ -1746,7 +1761,7 @@ body.online-doudizhu #btn-flip-toggle {
   border-radius: 50%;
   border: none;
   background: rgba(0, 0, 0, 0.55);
-  color: #d1e0d0;
+  color: var(--text-secondary);
   font-size: 1.1rem;
   cursor: pointer;
   opacity: 0.55;
@@ -1755,7 +1770,7 @@ body.online-doudizhu #btn-flip-toggle {
 
 .btn-admin-entry:hover {
   opacity: 1;
-  background: rgba(74, 99, 72, 0.85);
+  background: rgba(65, 96, 77, 0.85);
 }
 
 #view-admin-panel .admin-panel {
@@ -1820,6 +1835,33 @@ body.online-doudizhu #btn-flip-toggle {
   display: block;
 }
 
+#availability-form fieldset {
+  border: 0;
+  min-inline-size: 0;
+  padding: 0;
+  margin: var(--space-md) 0;
+}
+#availability-form label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2.75rem;
+  padding-inline-start: var(--space-lg);
+  cursor: pointer;
+}
+#availability-form label:first-child {
+  padding-inline-start: 0;
+  font-weight: bold;
+  color: var(--accent-gold);
+}
+#availability-form input[type="checkbox"] {
+  inline-size: 1.3rem;
+  block-size: 1.3rem;
+  accent-color: var(--accent-gold);
+}
+#availability-form label:has(input:disabled) { opacity: .65; cursor: default; }
+.availability-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--space-sm); }
+
 #view-admin-panel .admin-panel-section {
   background: var(--bg-card);
   border: 0.0625rem solid var(--border-primary);
@@ -1880,12 +1922,12 @@ body.online-doudizhu #btn-flip-toggle {
 }
 
 #view-admin-panel .admin-actions .btn-danger {
-  background-color: #b71c1c;
-  color: #ffffff;
+  background-color: var(--danger-hover);
+  color: var(--text-primary);
 }
 
 #view-admin-panel .admin-actions .btn-danger:hover {
-  background-color: #d32f2f;
+  background-color: var(--danger);
 }
 
 #view-admin-panel .admin-msg {
@@ -1907,7 +1949,7 @@ body.online-doudizhu #btn-flip-toggle {
 #view-admin-panel input:focus {
   outline: none;
   border-color: var(--accent-gold);
-  box-shadow: 0 0 0 0.125rem rgba(255, 215, 0, 0.3);
+  box-shadow: 0 0 0 0.125rem rgba(223, 195, 138, 0.3);
 }
 
 /* Small screens */
@@ -1924,3 +1966,10 @@ body.online-doudizhu #btn-flip-toggle {
   }
 }
 /* #endregion */
+
+
+/* Share the Traditional Chinese face with native controls, keeping their existing sizes. */
+button, input, select, textarea { font-family: var(--font-ui); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+::selection { background: var(--accent-gold); color: var(--bg-header); }
+html { scrollbar-color: var(--control-hover) var(--bg-header); }

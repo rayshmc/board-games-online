@@ -9,9 +9,9 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: #2b3a2a;
-  color: #ffffff;
+  font-family: var(--font-ui);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   min-height: 100vh;
   overflow-x: hidden;
 }
@@ -33,8 +33,8 @@ body {
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem 1.25rem;
-  background-color: #1e291d;
-  border-bottom: 0.063rem solid #3b5039;
+  background-color: var(--bg-header);
+  border-bottom: 0.063rem solid var(--bg-card);
 }
 
 .logo-area {
@@ -45,8 +45,8 @@ body {
   padding: 0.5rem 1rem;
   border: none;
   border-radius: 0.375rem;
-  background-color: #4a6348;
-  color: #ffffff;
+  background-color: var(--control-bg);
+  color: var(--text-primary);
   font-size: 0.9rem;
   font-weight: bold;
   cursor: pointer;
@@ -54,7 +54,7 @@ body {
 }
 
 .btn-secondary:hover {
-  background-color: #3b5039;
+  background-color: var(--bg-card);
 }
 /* #endregion */
 
@@ -71,7 +71,7 @@ body {
 .menu-title {
   text-align: center;
   margin-bottom: 1.5rem;
-  color: #ffd700;
+  color: var(--accent-gold);
   font-size: 1.8rem;
 }
 
@@ -86,8 +86,8 @@ body {
 .game-card, .mode-card {
   display: flex;
   flex-direction: column;
-  background: #3b5039;
-  border: 0.1875rem solid #4a6348;
+  background: var(--bg-card);
+  border: 0.1875rem solid var(--border-primary);
   border-radius: 1rem;
   padding: 2rem;
   text-align: center;
@@ -98,7 +98,7 @@ body {
 
 .game-card:hover:not(.disabled), .mode-card:hover:not(.disabled) {
   transform: translateY(-0.25rem);
-  border-color: #ffd700;
+  border-color: var(--accent-gold);
 }
 
 .game-card.disabled, .mode-card.disabled {
@@ -110,7 +110,7 @@ body {
   font-size: 2.2rem;
   font-weight: bold;
   margin-bottom: 0.75rem;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 
 .game-card h3, .mode-card h3 {
@@ -120,7 +120,7 @@ body {
 
 .game-card p, .mode-card p {
   font-size: 0.9rem;
-  color: #d1e0d0;
+  color: var(--text-secondary);
   margin-bottom: 1.25rem;
 }
 
@@ -138,8 +138,8 @@ body {
   padding: 0.625rem 1.25rem;
   border: none;
   border-radius: 0.375rem;
-  background-color: #d32f2f;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-primary);
   font-size: 1rem;
   font-weight: bold;
   cursor: pointer;
@@ -147,13 +147,13 @@ body {
 }
 
 .btn-primary:hover {
-  background-color: #b71c1c;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-disabled {
   padding: 0.625rem 1.25rem;
-  background-color: #555;
-  color: #aaa;
+  background-color: var(--control-bg);
+  color: var(--text-muted);
   border: none;
   border-radius: 0.375rem;
   cursor: not-allowed;

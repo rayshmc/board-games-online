@@ -74,7 +74,7 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
   display: flex;
   flex-direction: column;
   background: rgba(0, 0, 0, 0.35);
-  border: 0.063rem solid #5c4033;
+  border: 0.063rem solid var(--border-secondary);
   border-radius: 0.5rem;
   overflow: hidden;
   order: 1;
@@ -180,25 +180,25 @@ body.online-gomoku #view-gomoku .gomoku-game-wrapper {
 
 /* Color variations for black/white sides - match Chinese Chess */
 #gomoku-turn-indicator.turn.black {
-  color: #4db6ac;
+  color: var(--turn-black);
 }
 
 #gomoku-turn-indicator.turn.white {
-  color: #f0f0f0;
+  color: var(--turn-white);
 }
 
 /* Online turn indicator variations - use text color like Chinese Chess */
 #gomoku-turn-indicator.my-turn {
-  color: #4caf50;
+  color: var(--success-text);
   animation: turnPulse 1.5s ease-in-out infinite;
 }
 
 #gomoku-turn-indicator.opponent-turn {
-  color: #ef5350;
+  color: var(--turn-red);
 }
 
 #gomoku-turn-indicator.spectator {
-  color: #42a5f5;
+  color: var(--info-text);
 }
 
 @keyframes turnPulse {
@@ -231,13 +231,13 @@ body.online-gomoku .player-name-bar .pname {
 }
 
 body.online-gomoku .player-name-bar .pname.me {
-  outline: 0.125rem solid #ffd700;
+  outline: 0.125rem solid var(--accent-gold);
 }
 
 body.online-gomoku .player-name-bar .pname.me::after {
   content: '（你）';
   font-size: 0.85rem;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 
 /* Turn active glow for active player */
@@ -248,17 +248,17 @@ body.online-gomoku .player-name-bar .pname.turn-active::before {
   content: '▶';
   margin-right: 0.375rem;
   font-size: 0.9em;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 body.online-gomoku .player-name-bar .black-side.turn-active {
-  background: rgba(77, 182, 172, 0.4);
-  box-shadow: 0 0 0.875rem rgba(77, 182, 172, 0.85), inset 0 0 0 0.125rem #4db6ac;
+  background: rgba(137, 202, 187, 0.4);
+  box-shadow: 0 0 0.875rem rgba(137, 202, 187, 0.85), inset 0 0 0 0.125rem var(--turn-black);
   transform: scale(1.05);
 }
 body.online-gomoku .player-name-bar .white-side.turn-active {
-  background: rgba(240, 240, 240, 0.5);
-  box-shadow: 0 0 0.875rem rgba(240, 240, 240, 0.8), inset 0 0 0 0.125rem #e0e0e0;
-  color: #1e261c;
+  background: rgba(240, 241, 233, 0.5);
+  box-shadow: 0 0 0.875rem rgba(240, 241, 233, 0.8), inset 0 0 0 0.125rem var(--turn-white);
+  color: var(--bg-header);
   transform: scale(1.05);
 }
 

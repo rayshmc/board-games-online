@@ -44,6 +44,8 @@ export const STRINGS = {
   playPrompt: '請選擇要出的牌',
   passPrompt: '不出',
   mustBeat: '必須大過上家：{type}',
+  lastPlaySummary: '{player} 打出了',
+  lastPassSummary: '{player} 選擇不出',
   
   // Card type names (for display)
   cardTypeNames: {
@@ -62,6 +64,22 @@ export const STRINGS = {
     four_with_two_singles: '四帶二單',
     four_with_two_pairs: '四帶二對',
     pass: '不出'
+  },
+  cardTypeDescriptions: {
+    single: '1 張牌',
+    pair: '2 張同點數牌',
+    three: '3 張同點數牌',
+    three_with_one: '3 張同點數牌＋1 張單牌',
+    three_with_pair: '3 張同點數牌＋1 對',
+    straight: '至少 5 張連續點數的單牌',
+    double_straight: '至少 3 組連續點數的對子',
+    triple_straight: '至少 2 組連續點數的三張',
+    triple_straight_with_ones: '連續點數的三張，每組各帶 1 張單牌',
+    triple_straight_with_pairs: '連續點數的三張，每組各帶 1 對',
+    bomb: '4 張同點數牌',
+    rocket: '大王＋小王',
+    four_with_two_singles: '4 張同點數牌＋2 張單牌',
+    four_with_two_pairs: '4 張同點數牌＋2 對'
   },
   
   // Game end

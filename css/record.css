@@ -16,17 +16,17 @@
   background: rgba(0, 0, 0, 0.35);
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
-.player-name-bar .red-side { color: #ff5252; }
-.player-name-bar .black-side { color: #4db6ac; }
-.player-name-bar .white-side { color: #f0f0f0; }
-.player-name-bar .vs { color: #ffd700; }
+.player-name-bar .red-side { color: var(--turn-red); }
+.player-name-bar .black-side { color: var(--turn-black); }
+.player-name-bar .white-side { color: var(--turn-white); }
+.player-name-bar .vs { color: var(--accent-gold); }
 .player-name-bar .pname.me {
-  outline: 0.125rem solid #ffd700;
+  outline: 0.125rem solid var(--accent-gold);
 }
 .player-name-bar .pname.me::after {
   content: '（你）';
   font-size: 0.85rem;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 
 /* Whose turn is it? The gold outline above only marks which side is "you", so
@@ -40,19 +40,19 @@
   content: '▶';
   margin-right: 0.375rem;
   font-size: 0.9em;
-  color: #ffd700;
+  color: var(--accent-gold);
 }
 .player-name-bar .red-side.turn-active {
-  background: rgba(211, 47, 47, 0.45);
-  box-shadow: 0 0 0.875rem rgba(255, 82, 82, 0.8), inset 0 0 0 0.125rem #ff5252;
+  background: rgba(168, 64, 71, 0.45);
+  box-shadow: 0 0 0.875rem rgba(243, 149, 149, 0.8), inset 0 0 0 0.125rem var(--turn-red);
 }
 .player-name-bar .black-side.turn-active {
-  background: rgba(77, 182, 172, 0.3);
-  box-shadow: 0 0 0.875rem rgba(77, 182, 172, 0.85), inset 0 0 0 0.125rem #4db6ac;
+  background: rgba(137, 202, 187, 0.3);
+  box-shadow: 0 0 0.875rem rgba(137, 202, 187, 0.85), inset 0 0 0 0.125rem var(--turn-black);
 }
 .player-name-bar .white-side.turn-active {
-  background: rgba(240, 240, 240, 0.4);
-  box-shadow: 0 0 0.875rem rgba(240, 240, 240, 0.8), inset 0 0 0 0.125rem #e0e0e0;
+  background: rgba(240, 241, 233, 0.4);
+  box-shadow: 0 0 0.875rem rgba(240, 241, 233, 0.8), inset 0 0 0 0.125rem var(--turn-white);
 }
 
 @keyframes turnPulse {
@@ -89,7 +89,7 @@
   display: flex;
   flex-direction: column;
   background: rgba(0, 0, 0, 0.35);
-  border: 0.063rem solid #5c4033;
+  border: 0.063rem solid var(--border-secondary);
   border-radius: 0.5rem;
   overflow: hidden;
   order: 1;
@@ -108,9 +108,9 @@
 .move-record-title {
   padding: 0.625rem;
   font-weight: bold;
-  color: #ffd700;
+  color: var(--accent-gold);
   background: rgba(0, 0, 0, 0.4);
-  border-bottom: 0.063rem solid #5c4033;
+  border-bottom: 0.063rem solid var(--border-secondary);
   text-align: center;
   font-size: 1.05rem;
 }
@@ -119,10 +119,10 @@
   min-height: 0;
   padding: 0.5rem 0.625rem;
   overflow: auto; /* Allow both x and y scrolling; x-scroll prevents text overflow on narrow screens */
-  font-family: "Kaiti SC", "KaiTi", monospace;
+  font-family: var(--font-ui);
   font-size: 1.05rem;
   line-height: 1.6;
-  color: #eee;
+  color: var(--text-primary);
 }
 .move-record-list,
 .move-record-list * {
@@ -168,18 +168,18 @@
 }
 
 /* Fallback: add gap via padding on move number */
-.move-record-list .mv-no { color: #999; padding-inline-end: 0.5rem; }
-.move-record-list .mv-red { color: #ff8a80; }
-.move-record-list .mv-black { color: #80cbc4; }
-.move-record-list .mv-white { color: #f0f0f0; }
+.move-record-list .mv-no { color: var(--text-muted); padding-inline-end: 0.5rem; }
+.move-record-list .mv-red { color: var(--turn-red); }
+.move-record-list .mv-black { color: var(--turn-black); }
+.move-record-list .mv-white { color: var(--turn-white); }
 
 /* Copy button inside the move record panel header. */
 .btn-copy-moves {
   margin-left: 0.75rem;
   padding: 0.375rem 0.875rem;
   font-size: 0.85rem;
-  background-color: #4a6348;
-  color: #ffffff;
+  background-color: var(--control-bg);
+  color: var(--text-primary);
   border: none;
   border-radius: 0.375rem;
   cursor: pointer;
@@ -187,10 +187,10 @@
   vertical-align: middle;
 }
 .btn-copy-moves:hover {
-  background-color: #3b5039;
+  background-color: var(--bg-card);
 }
 .btn-copy-moves:active {
-  background-color: #2e4a2e;
+  background-color: var(--control-bg);
 }
 
 /* Tablets / desktops: widen the record panel alongside the larger board. */
@@ -243,7 +243,7 @@
   /* Player 1 column: Move number + Player 1 move on row 1 */
   .move-record-list .mv-no {
     font-weight: bold;
-    color: #999;
+    color: var(--text-muted);
     grid-row: 1;
     grid-column: 1;
     min-inline-size: 0;
@@ -264,8 +264,8 @@
     margin-top: 0.125rem;
     min-inline-size: 0;
   }
-  .move-record-list .mv-white { color: #f0f0f0; }
-  .move-record-list .mv-red + .mv-black { color: #80cbc4; }
+  .move-record-list .mv-white { color: var(--turn-white); }
+  .move-record-list .mv-red + .mv-black { color: var(--turn-black); }
 }
 
 /* Mobile (<=45rem): Stack panels vertically under board. Order: Chat first, then Record. */

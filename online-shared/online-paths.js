@@ -14,4 +14,10 @@ export function roomBelongsToGame(room, gamePrefix) {
   const roomGame = room.game || 'chess';
   return roomGame === gamePrefix;
 }
+
+export function getRoomDisplayName(room, roomId, prefix) {
+  const name = typeof room?.roomName === 'string' ? room.roomName.trim() : '';
+  return name && name !== 'undefined' && !/^test table(?:[\s#-]+\d+)?$/i.test(name)
+    ? name : `${prefix} #${roomId.slice(-6)}`;
+}
 // #endregion

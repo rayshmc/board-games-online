@@ -3,16 +3,13 @@ import { ONLINE_CONFIG } from './online-config.js';
 import { createLobbyModule } from '../online-shared/online-lobby.js';
 import { showToast } from './game-controller.js';
 
-let _lobbyModulePromise = null;
-
 export async function initOnlineLobby() {
-  if (!_lobbyModulePromise) {
-    _lobbyModulePromise = createLobbyModule(ONLINE_CONFIG, {
-      getSessionKey: () => ONLINE_CONFIG.sessionKey,
-      getToastFn: () => showToast
-    });
-  }
-  const lobbyModule = await _lobbyModulePromise;
-  return lobbyModule.initOnlineLobby();
+  const lobbyModule = await createLobbyModule(ONLINE_CONFIG, {
+    getSessionKey: () => ONLINE_CONFIG.sessionKey,
+    getToastFn: () => showToast
+  });
+  // CODE GUARD: the router owns this lifetime and needs the cleanup handle.
+  lobbyModule.initOnlineLobby();
+  return lobbyModule;
 }
 // #endregion

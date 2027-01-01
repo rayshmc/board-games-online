@@ -66,14 +66,14 @@ body:not(.online-chess):not(.online-gomoku) .gomoku-game-wrapper {
   font-weight: bold;
 }
 
-.turn.red { color: #ff5252; }
-.turn.black { color: #4db6ac; }
+.turn.red { color: var(--turn-red); }
+.turn.black { color: var(--turn-black); }
 .turn.check { 
-  color: #ff9800; 
+  color: var(--warning-text);
   animation: fadeOutStatus 1.2s forwards; 
 }
-.turn.winner { color: #ffd700; font-size: 1.2rem; }
-.turn-sub { font-size: 0.85rem; color: #aaa; display: block; margin-top: 0.15rem; }
+.turn.winner { color: var(--accent-gold); font-size: 1.2rem; }
+.turn-sub { font-size: 0.85rem; color: var(--text-muted); display: block; margin-top: 0.15rem; }
 
 @keyframes fadeOutStatus {
   0% { opacity: 1; }
@@ -104,20 +104,20 @@ canvas {
    min-height + centred layout gives comfortable tap targets on phones while the
    type scale keeps growing on desktops. */
 .btn.btn-danger {
-  background-color: #c62828;
+  background-color: var(--danger);
   min-height: 3.375rem;
   font-size: 1.05rem;
 }
 .btn.btn-danger:hover {
-  background-color: #b71c1c;
+  background-color: var(--danger-hover);
 }
 .btn.btn-warn {
-  background-color: #f57c00;
+  background-color: var(--warning);
   min-height: 3.375rem;
   font-size: 1.05rem;
 }
 .btn.btn-warn:hover {
-  background-color: #e65100;
+  background-color: var(--warning-hover);
 }
 .request-actions {
   display: flex;
@@ -146,8 +146,8 @@ canvas {
   padding: 0.75rem 0.5rem;
   border: none;
   border-radius: 0.5rem;
-  background-color: #4a6348;
-  color: #ffffff;
+  background-color: var(--control-bg);
+  color: var(--text-primary);
   font-size: 1.05rem;
   font-weight: bold;
   line-height: 1.2;
@@ -158,7 +158,7 @@ canvas {
 }
 
 .btn:active {
-  background-color: #3b5039;
+  background-color: var(--bg-card);
 }
 
 .btn:disabled {
@@ -170,8 +170,8 @@ canvas {
    pull the player's eye toward starting a rematch. Applied/removed by the
    game controllers via the `restart-attention` class. */
 .btn.restart-attention {
-  background-color: #b8860b;
-  color: #fffbe6;
+  background-color: var(--warning);
+  color: var(--text-primary);
   position: relative;
   z-index: 2;
   animation: restartAttention 1.2s ease-in-out infinite;
@@ -179,24 +179,24 @@ canvas {
 
 .btn.restart-attention:hover,
 .btn.restart-attention:active {
-  background-color: #9a6f08;
+  background-color: var(--warning-hover);
 }
 
 @keyframes restartAttention {
   0%, 100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.75), 0 0 0.625rem 0.125rem rgba(255, 215, 0, 0.55);
+    box-shadow: 0 0 0 0 rgba(223, 195, 138, 0.75), 0 0 0.625rem 0.125rem rgba(223, 195, 138, 0.55);
   }
   50% {
     transform: scale(1.07);
-    box-shadow: 0 0 0 0.625rem rgba(255, 215, 0, 0), 0 0 1.375rem 0.5rem rgba(255, 215, 0, 0.85);
+    box-shadow: 0 0 0 0.625rem rgba(223, 195, 138, 0), 0 0 1.375rem 0.5rem rgba(223, 195, 138, 0.85);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn.restart-attention {
     animation: none;
-    box-shadow: 0 0 0 0.25rem rgba(255, 215, 0, 0.8), 0 0 1.125rem 0.375rem rgba(255, 215, 0, 0.6);
+    box-shadow: 0 0 0 0.25rem rgba(223, 195, 138, 0.8), 0 0 1.125rem 0.375rem rgba(223, 195, 138, 0.6);
   }
 }
 
@@ -206,60 +206,60 @@ canvas {
    so local hotseat mode keeps the plain .btn look. The ID selectors outrank
    .btn / .btn-danger / .btn:active, so no !important is needed. */
 body.online-chess #btn-restart {
-  background-color: #1565c0;
-  border: 0.063rem solid #0d47a1;
+  background-color: var(--info);
+  border: 0.063rem solid var(--info-hover);
 }
 body.online-chess #btn-restart:hover:not(:disabled),
 body.online-chess #btn-restart:active:not(:disabled) {
-  background-color: #0d47a1;
+  background-color: var(--info-hover);
 }
 
 body.online-chess #btn-surrender {
-  background-color: #8e0000;
-  border: 0.063rem solid #5c0000;
+  background-color: var(--danger);
+  border: 0.063rem solid var(--danger);
 }
 body.online-chess #btn-surrender:hover:not(:disabled),
 body.online-chess #btn-surrender:active:not(:disabled) {
-  background-color: #6b0000;
+  background-color: var(--danger-hover);
 }
 
 /* Flip toggle button */
 #btn-flip-toggle.active {
-  background-color: #2e7d32;
-  border: 0.063rem solid #1b5e20;
+  background-color: var(--accent-green);
+  border: 0.063rem solid var(--success-hover);
 }
 #btn-flip-toggle.active:hover:not(:disabled),
 #btn-flip-toggle.active:active:not(:disabled) {
-  background-color: #1b5e20;
+  background-color: var(--success-hover);
 }
 
 /* ONLINE Gomoku mode: style the request buttons (restart/surrender/draw)
    with distinct colours so they read differently from local mode. */
 body.online-gomoku #btn-gomoku-restart {
-  background-color: #1565c0;
-  border: 0.063rem solid #0d47a1;
+  background-color: var(--info);
+  border: 0.063rem solid var(--info-hover);
 }
 body.online-gomoku #btn-gomoku-restart:hover:not(:disabled),
 body.online-gomoku #btn-gomoku-restart:active:not(:disabled) {
-  background-color: #0d47a1;
+  background-color: var(--info-hover);
 }
 
 body.online-gomoku #btn-surrender-gomoku {
-  background-color: #8e0000;
-  border: 0.063rem solid #5c0000;
+  background-color: var(--danger);
+  border: 0.063rem solid var(--danger);
 }
 body.online-gomoku #btn-surrender-gomoku:hover:not(:disabled),
 body.online-gomoku #btn-surrender-gomoku:active:not(:disabled) {
-  background-color: #6b0000;
+  background-color: var(--danger-hover);
 }
 
 body.online-gomoku #btn-draw-gomoku {
-  background-color: #f57c00;
-  border: 0.063rem solid #e65100;
+  background-color: var(--warning);
+  border: 0.063rem solid var(--warning-hover);
 }
 body.online-gomoku #btn-draw-gomoku:hover:not(:disabled),
 body.online-gomoku #btn-draw-gomoku:active:not(:disabled) {
-  background-color: #e65100;
+  background-color: var(--warning-hover);
 }
 
 
@@ -297,8 +297,8 @@ body.online-gomoku #btn-draw-gomoku:active:not(:disabled) {
   max-width: calc(100vw);
   padding: 0.625rem 1.25rem;
   border-radius: 0.625rem;
-  background: #b71c1c;
-  color: #fff;
+  background: var(--danger-hover);
+  color: var(--text-primary);
   font-weight: 600;
   text-align: center;
   box-shadow: 0 0.25rem 1.125rem rgba(0, 0, 0, 0.4);

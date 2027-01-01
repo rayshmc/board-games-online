@@ -1,9 +1,10 @@
 // #region Lobby room list: realtime browser, stale-room cleanup and creation (parameterized)
 import {
-  ref, get, remove, onValue, push, set, runTransaction
+  ref, get, remove, onValue, push, set
 } from 'firebase/database';
 import { getDb, getSession, getConfig, ONLINE_WINDOW_MS, PRESENCE_RETENTION_MS, ROOM_OWNER_GRACE_MS, ROOM_CREATE_GRACE_MS, ROOM_STALE_MS } from './online-context.js';
-import { roomBelongsToGame } from './online-paths.js';
+import { roomBelongsToGame, getRoomDisplayName } from './online-paths.js';
+import { checkMode, onlineMode } from '../shared/game-availability.js';
 
 export function createRoomListModule(config) {
   const { paths, gamePrefix, roomDisplayPrefix, seatLabels, statusLabels, enterRoomFn, roleShort } = config;
@@ -11,7 +12,8 @@ export function createRoomListModule(config) {
   // Derive role strings from seatLabels (e.g., 'redPlayer' -> 'red', 'blackPlayer' -> 'black')
   const roleFromSeatLabel = (label) => label.replace(/Player$/i, '').toLowerCase();
   const seats = Object.keys(seatLabels).sort().map(key => seatLabels[key]);
-  const displayNames = seats.map(roleFromSeatLabel).map(role => roleShort ? roleShort(role) : role);
+  const displayNames = seats.map(roleFromSeatLabel).map((role, i) =>
+    config.seatNames?.[i] || (roleShort ? roleShort(role) : role));
 
   let lobbyListenersAttached = false;
   let lobbyRoomsUnsub = null;
@@ -141,8 +143,7 @@ export function createRoomListModule(config) {
 
       const item = document.createElement('div');
       item.className = 'room-item';
-      const rawName = room.roomName;
-      const displayName = (rawName && rawName !== 'undefined') ? rawName : `${roomDisplayPrefix} #${roomId.slice(-6)}`;
+      const displayName = getRoomDisplayName(room, roomId, roomDisplayPrefix);
             // Build DOM elements safely to prevent XSS
       const div = document.createElement('div');
       
@@ -174,24 +175,12 @@ export function createRoomListModule(config) {
 
   async function createNewRoom() {
     const session = getSession();
-    let newRoomRef;
+    if (!await checkMode(onlineMode(gamePrefix)) || session !== getSession() || !session.username || session.roomId) return;
     try {
-      // Atomically allocate the next table number using a Firebase transaction.
-      // This prevents race conditions where two clients simultaneously read the
-      // same maxTableNum and create rooms with duplicate table number suffixes.
-      const counterRef = ref(getDb(), `${paths.rooms}/_tableCounter`);
-      const counterResult = await runTransaction(counterRef, (current) => {
-        return (current || 0) + 1;
-      });
-      const nextTableNum = counterResult.snapshot.val();
-      const tableNumberStr = String(nextTableNum).padStart(3, '0');
-
-      const roomsRef = ref(getDb(), paths.rooms);
-      const newRoomRef = push(roomsRef);
+      const newRoomRef = push(ref(getDb(), paths.rooms));
       session.roomId = newRoomRef.key;
-
       await set(newRoomRef, {
-        roomName: `${roomDisplayPrefix} #${tableNumberStr}`,
+        roomName: `${roomDisplayPrefix} #${session.roomId.slice(-6)}`,
         game: gamePrefix,
         hostId: session.userId,
         [seatLabels.PLAYER_1]: null,

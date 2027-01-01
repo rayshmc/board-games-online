@@ -237,10 +237,25 @@ export class DouDizhuGame extends GameBase {
 
     if (this.hintPlayEl) {
       const move = this.getLastMoveRecord();
-      const seatNames = ['玩家一', '玩家二', '玩家三'];
-      this.hintPlayEl.textContent = move
-        ? `${seatNames[move.playerIndex]} ${move.type === 'pass' ? '不出' : STRINGS.cardTypeNames[move.type] || move.type}`
-        : '';
+      this.hintPlayEl.replaceChildren();
+      if (move) {
+        const summary = document.createElement('span');
+        summary.className = 'doudizhu-play-summary';
+        summary.textContent = formatDouDizhuString(
+          move.type === 'pass' ? 'lastPassSummary' : 'lastPlaySummary',
+          { player: this.getPlayerName(move.playerIndex) }
+        );
+        this.hintPlayEl.append(summary);
+        if (move.type !== 'pass') {
+          const typeBadge = document.createElement('span');
+          typeBadge.className = 'doudizhu-play-type';
+          typeBadge.textContent = STRINGS.cardTypeNames[move.type] || move.type;
+          const description = document.createElement('span');
+          description.className = 'doudizhu-play-description';
+          description.textContent = STRINGS.cardTypeDescriptions[move.type] || '';
+          this.hintPlayEl.append(' ', typeBadge, ' ', description);
+        }
+      }
     }
 
     this.renderer.updateState({
@@ -537,8 +552,7 @@ export class DouDizhuGame extends GameBase {
       this.selectedIndices.add(index);
     }
     
-    this.updateRendererState();
-    this.render();
+    this.renderer.setSelection(this.selectedIndices);
   }
   
   /**
@@ -886,7 +900,7 @@ export class DouDizhuGame extends GameBase {
       } else {
         this.turnIndicator.textContent = this.isPvE()
           ? `${playerName} 正在出牌...`
-          : `輪到${playerName}出牌`;
+          : `輪到 ${playerName} 出牌`;
         this.turnIndicator.className = 'turn';
       }
     }
@@ -927,8 +941,8 @@ export class DouDizhuGame extends GameBase {
     }
     if (this.isPvE()) {
       if (index === this.humanIndex) return '你';
-      if (index === this.landlordIndex) return 'AI（地主）';
-      return 'AI';
+      const aiName = `AI ${index < this.humanIndex ? index + 1 : index}`;
+      return index === this.landlordIndex ? `${aiName}（地主）` : aiName;
     }
     if (index === this.landlordIndex) return `${seatNames[index]}（地主）`;
     return seatNames[index];
